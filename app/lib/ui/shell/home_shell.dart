@@ -98,6 +98,9 @@ class _HomeShellState extends ConsumerState<HomeShell> with TickerProviderStateM
   /// Mirrors "drawer at all open" so PopScope rebuilds only on the 0 ↔ >0 edge.
   late bool _open = widget.initiallyOpen;
 
+  /// Direct user drag state lets the scrim use reduced-motion paint updates.
+  final _drawerGestureActive = ValueNotifier<bool>(false);
+
   /// The same for [_quickPanel].
   bool _quickPanelOpen = false;
 
@@ -129,6 +132,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with TickerProviderStateM
     _drawer.dispose();
     _quickPanel.dispose();
     _identityBar.dispose();
+    _drawerGestureActive.dispose();
     super.dispose();
   }
 
@@ -201,6 +205,16 @@ class _HomeShellState extends ConsumerState<HomeShell> with TickerProviderStateM
     FocusManager.instance.primaryFocus?.unfocus();
   }
 
+  void _onDrawerDragStart() {
+    _drawerGestureActive.value = true;
+    _onDragStart(_drawer);
+  }
+
+  void _onDrawerDragEnd(double width, double velocity) {
+    _drawerGestureActive.value = false;
+    _onDragEnd(_drawer, width, velocity);
+  }
+
   /// [opening]: pixels towards fully open.
   void _onDragDelta(AnimationController side, double width, double opening) {
     if (width <= 0) return;
@@ -256,9 +270,9 @@ class _HomeShellState extends ConsumerState<HomeShell> with TickerProviderStateM
     DrawerDragRecognizer: GestureRecognizerFactoryWithHandlers<DrawerDragRecognizer>(
       () => DrawerDragRecognizer(
         isOpen: () => _drawer.value > 0,
-        onStart: () => _onDragStart(_drawer),
+        onStart: _onDrawerDragStart,
         onDelta: (dx) => _onDragDelta(_drawer, _drawerWidth(context), dx),
-        onEnd: (velocity) => _onDragEnd(_drawer, _drawerWidth(context), velocity),
+        onEnd: (velocity) => _onDrawerDragEnd(_drawerWidth(context), velocity),
         debugOwner: this,
       ),
       (_) {},
@@ -424,6 +438,8 @@ class _HomeShellState extends ConsumerState<HomeShell> with TickerProviderStateM
                           child: _DrawerOverlay(
                             animation: _drawer,
                             width: width,
+                            userDragging: _drawerGestureActive,
+                            quantizeReducedMotionScrim: true,
                             drawer: SessionsDrawer(
                               onClose: _closeDrawer,
                               onOpen: _openDestination,
@@ -536,7 +552,7 @@ class _SideParallax extends StatelessWidget {
     final fluid = AppMotion.fluid(context);
     return AnimatedBuilder(
       animation: Listenable.merge([drawer, quickPanel]),
-      child: child,
+      child: RepaintBoundary(child: child),
       builder: (context, child) => Transform.translate(
         offset: Offset(fluid ? _share * (drawer.value * drawerWidth - quickPanel.value * quickPanelWidth) : 0, 0),
         child: child,
@@ -552,6 +568,8 @@ class _DrawerOverlay extends StatelessWidget {
     required this.drawer,
     required this.onClose,
     this.fromRight = false,
+    this.userDragging,
+    this.quantizeReducedMotionScrim = false,
   });
 
   final Animation<double> animation;
@@ -559,15 +577,27 @@ class _DrawerOverlay extends StatelessWidget {
   final Widget drawer;
   final VoidCallback onClose;
   final bool fromRight;
+  final ValueListenable<bool>? userDragging;
+  final bool quantizeReducedMotionScrim;
 
   @override
   Widget build(BuildContext context) {
     final scrim = DshSurfaces.of(context).scrim;
+    final dragActive = userDragging;
     return AnimatedBuilder(
-      animation: animation,
+      animation: dragActive == null ? animation : Listenable.merge([animation, dragActive]),
       child: RepaintBoundary(child: drawer),
       builder: (context, drawer) {
         final progress = animation.value;
+        // Keep the panel pixel-accurate while avoiding a full-screen scrim repaint
+        // for every pointer sample when motion is reduced.
+        final snapScrim =
+            quantizeReducedMotionScrim &&
+            (dragActive?.value ?? false) &&
+            AppMotion.reduced(context) &&
+            progress > 0 &&
+            progress < 1;
+        final scrimProgress = snapScrim ? (progress * 16).round() / 16 : progress;
         return Stack(
           fit: StackFit.expand,
           children: [
@@ -576,7 +606,10 @@ class _DrawerOverlay extends StatelessWidget {
                 ignoring: progress == 0,
                 child: GestureDetector(
                   onTap: onClose,
-                  child: ColoredBox(color: scrim.withValues(alpha: scrim.a * progress)),
+                  child: ColoredBox(
+                    key: fromRight ? null : const ValueKey('home-shell-drawer-scrim'),
+                    color: scrim.withValues(alpha: scrim.a * scrimProgress),
+                  ),
                 ),
               ),
             ),

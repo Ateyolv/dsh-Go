@@ -9,6 +9,116 @@ import 'package:dsh_app/dev/frame_probe.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  group('timing window', () {
+    test('empty window has no invented durations or frame budget', () {
+      final report = FrameProbeTimingWindow().takeReport();
+      expect(report['deliveredFrames'], 0);
+      expect(report['sampledFrames'], 0);
+      expect(report['truncated'], isFalse);
+      expect(report['buildUs'], isNull);
+      expect(report['rasterUs'], isNull);
+      expect(report['budgetStatus'], 'no-frames');
+      expect(report, isNot(contains('overBudgetFraction')));
+    });
+
+    test('one frame and 120 Hz use the observed budget', () {
+      final window = FrameProbeTimingWindow();
+      window.add(buildUs: 8000, rasterUs: 1000, refreshRateHz: 120);
+      final first = window.takeReport();
+      expect(first['buildUs'], {'p50': 8000, 'p95': 8000, 'max': 8000});
+      expect(first['frameBudgetUs'], closeTo(8333.333, 0.001));
+      expect(first['overBudgetFrames'], 0);
+      window.add(buildUs: 1000, rasterUs: 9000, refreshRateHz: 120);
+      expect(window.takeReport()['overBudgetFrames'], 1);
+    });
+
+    test('nearest-rank percentiles sort UI and raster samples separately', () {
+      final window = FrameProbeTimingWindow();
+      for (var i = 100; i >= 1; i--) {
+        window.add(buildUs: i * 100, rasterUs: (101 - i) * 200, refreshRateHz: 60);
+      }
+      final report = window.takeReport();
+      expect(report['deliveredFrames'], 100);
+      expect(report['buildUs'], {'p50': 5000, 'p95': 9500, 'max': 10000});
+      expect(report['rasterUs'], {'p50': 10000, 'p95': 19000, 'max': 20000});
+      expect(report['overBudgetFrames'], 17);
+      expect(report['overBudgetFraction'], closeTo(0.17, 0.000001));
+    });
+
+    test('budget is strict, counts each frame once and does not sum stages', () {
+      final window = FrameProbeTimingWindow();
+      window.add(buildUs: 10000, rasterUs: 10000, refreshRateHz: 100);
+      window.add(buildUs: 6000, rasterUs: 6000, refreshRateHz: 100);
+      window.add(buildUs: 11000, rasterUs: 2000, refreshRateHz: 100);
+      window.add(buildUs: 11000, rasterUs: 11000, refreshRateHz: 100);
+      final report = window.takeReport();
+      expect(report['overBudgetFrames'], 2);
+      expect(report['overBudgetFraction'], 0.5);
+    });
+
+    test('unknown or invalid rates keep timings but omit budget claims', () {
+      for (final rate in <double?>[null, 0, -1, double.nan, double.infinity]) {
+        final window = FrameProbeTimingWindow();
+        window.add(buildUs: 1000, rasterUs: 2000, refreshRateHz: rate);
+        window.add(buildUs: 3000, rasterUs: 4000, refreshRateHz: 60);
+        final report = window.takeReport();
+        expect(report['budgetStatus'], 'unknown');
+        expect(report['sampledFrames'], 2);
+        expect(report, isNot(contains('refreshRateHz')));
+        expect(report, isNot(contains('frameBudgetUs')));
+        expect(report, isNot(contains('overBudgetFrames')));
+        expect(report, isNot(contains('overBudgetFraction')));
+        expect(() => jsonEncode(report), returnsNormally);
+      }
+    });
+
+    test('mixed rates omit a misleading combined budget', () {
+      final window = FrameProbeTimingWindow();
+      window.add(buildUs: 1000, rasterUs: 1000, refreshRateHz: 60);
+      window.add(buildUs: 1000, rasterUs: 1000, refreshRateHz: 120);
+      final report = window.takeReport();
+      expect(report['budgetStatus'], 'mixed');
+      expect(report, isNot(contains('overBudgetFraction')));
+      expect(report, isNot(contains('refreshRateHz')));
+    });
+
+    test('sample cap bounds storage while maxima and budget counts include overflow', () {
+      final window = FrameProbeTimingWindow();
+      for (var i = 0; i < FrameProbeTimingWindow.sampleLimit; i++) {
+        window.add(buildUs: 1, rasterUs: 2, refreshRateHz: 60);
+      }
+      window.add(buildUs: 50000, rasterUs: 60000, refreshRateHz: 60);
+      final report = window.takeReport();
+      expect(report['sampledFrames'], FrameProbeTimingWindow.sampleLimit);
+      expect(report['deliveredFrames'], FrameProbeTimingWindow.sampleLimit + 1);
+      expect(report['truncated'], isTrue);
+      expect(report['buildUs'], {'p50': 1, 'p95': 1, 'max': 50000});
+      expect(report['rasterUs'], {'p50': 2, 'p95': 2, 'max': 60000});
+      expect(report['overBudgetFrames'], 1);
+      expect(report['overBudgetFraction'], 1 / (FrameProbeTimingWindow.sampleLimit + 1));
+      final next = window.takeReport();
+      expect(next['deliveredFrames'], 0);
+      expect(next['buildUs'], isNull);
+      expect(next['truncated'], isFalse);
+    });
+
+    test('report clears unknown and mixed rate state for the next window', () {
+      final window = FrameProbeTimingWindow();
+      window.add(buildUs: 20000, rasterUs: 30000);
+      window.add(buildUs: 1000, rasterUs: 1000, refreshRateHz: 60);
+      window.add(buildUs: 1000, rasterUs: 1000, refreshRateHz: 120);
+      window.takeReport();
+      window.add(buildUs: 500, rasterUs: 600, refreshRateHz: 120);
+      final report = window.takeReport();
+      expect(report['budgetStatus'], 'known');
+      expect(report['deliveredFrames'], 1);
+      expect(report['buildUs'], {'p50': 500, 'p95': 500, 'max': 500});
+      expect(report['rasterUs'], {'p50': 600, 'p95': 600, 'max': 600});
+      expect(report['overBudgetFrames'], 0);
+      expect(report['refreshRateHz'], 120);
+    });
+  });
+
   test('off by default: the app starts as is and nothing is logged', () async {
     final printed = <String>[];
     var started = 0;
@@ -26,8 +136,10 @@ void main() {
   });
 
   test('a long report splits into lines under 3 KB that join back', () {
+    final timings = FrameProbeTimingWindow()..add(buildUs: 1000, rasterUs: 2000, refreshRateHz: 60);
     final report = {
       'elapsedMs': 120000,
+      'timings': timings.takeReport(),
       'counts': {for (var i = 0; i < 40; i++) 'request.kind$i': i},
       'top': [
         for (var i = 0; i < 4; i++)

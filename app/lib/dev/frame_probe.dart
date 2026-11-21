@@ -47,6 +47,77 @@ List<String> frameProbeLines(int seq, String json, {int maxBytes = frameProbeLin
   return [for (var i = 0; i < parts.length; i++) 'DSH_FRAME_PROBE $seq ${i + 1}/${parts.length} ${parts[i]}'];
 }
 
+/// Bounded timings delivered in one reporting window, not GPU utilization.
+/// Percentiles use nearest rank over the first [sampleLimit] frames; maxima
+/// and budget counts cover all delivered frames. Rates are observed at delivery.
+@visibleForTesting
+class FrameProbeTimingWindow {
+  static const sampleLimit = 4096;
+
+  final List<int> _build = [];
+  final List<int> _raster = [];
+  int _frames = 0, _overBudget = 0, _buildMax = 0, _rasterMax = 0;
+  double? _rate;
+  bool _unknownRate = false, _mixedRate = false;
+
+  void add({required int buildUs, required int rasterUs, double? refreshRateHz}) {
+    _frames++;
+    if (_build.length < sampleLimit) {
+      _build.add(buildUs);
+      _raster.add(rasterUs);
+    }
+    if (buildUs > _buildMax) _buildMax = buildUs;
+    if (rasterUs > _rasterMax) _rasterMax = rasterUs;
+    if (refreshRateHz == null || !refreshRateHz.isFinite || refreshRateHz <= 0) {
+      _unknownRate = true;
+    } else {
+      if (_rate != null && _rate != refreshRateHz) _mixedRate = true;
+      _rate ??= refreshRateHz;
+      final budgetUs = 1000000 / refreshRateHz;
+      if (buildUs > budgetUs || rasterUs > budgetUs) _overBudget++;
+    }
+  }
+
+  Map<String, int>? _stats(List<int> values, int maximum) {
+    if (values.isEmpty) return null;
+    values.sort();
+    int percentile(int p) => values[(values.length * p + 99) ~/ 100 - 1];
+    return {'p50': percentile(50), 'p95': percentile(95), 'max': maximum};
+  }
+
+  Map<String, Object?> takeReport() {
+    final known = _frames > 0 && !_unknownRate && !_mixedRate;
+    final result = <String, Object?>{
+      'deliveredFrames': _frames,
+      'sampledFrames': _build.length,
+      'sampleLimit': sampleLimit,
+      'truncated': _frames > _build.length,
+      'buildUs': _stats(_build, _buildMax),
+      'rasterUs': _stats(_raster, _rasterMax),
+      'budgetBasis': 'display-rate-at-timings-delivery',
+      'budgetStatus': _frames == 0
+          ? 'no-frames'
+          : _unknownRate
+          ? 'unknown'
+          : _mixedRate
+          ? 'mixed'
+          : 'known',
+      if (known) ...{
+        'refreshRateHz': _rate,
+        'frameBudgetUs': 1000000 / _rate!,
+        'overBudgetFrames': _overBudget,
+        'overBudgetFraction': _overBudget / _frames,
+      },
+    };
+    _build.clear();
+    _raster.clear();
+    _frames = _overBudget = _buildMax = _rasterMax = 0;
+    _rate = null;
+    _unknownRate = _mixedRate = false;
+    return result;
+  }
+}
+
 Future<void> runWithFrameProbe(Future<void> Function() startApp) {
   if (!_enabled) return startApp();
   final probe = _Probe();
@@ -56,6 +127,16 @@ Future<void> runWithFrameProbe(Future<void> Function() startApp) {
       final binding = _ProbeBinding(probe);
       binding.addTimingsCallback((timings) {
         probe.count('timingDelivered', timings.length);
+        // FrameTiming is not view-tagged: only infer a budget for one view.
+        final views = binding.platformDispatcher.views;
+        final rate = views.length == 1 ? views.single.display.refreshRate : null;
+        for (final timing in timings) {
+          probe.timings.add(
+            buildUs: timing.buildDuration.inMicroseconds,
+            rasterUs: timing.rasterDuration.inMicroseconds,
+            refreshRateHz: rate,
+          );
+        }
       });
       // Deliberately outside the measured zone: one reporter wakeup per 5 s.
       reportingZone.run(() {
@@ -247,6 +328,7 @@ class _Source {
 }
 
 class _Probe {
+  final timings = FrameProbeTimingWindow();
   final Stopwatch clock = Stopwatch()..start();
   final Map<String, _Source> sources = {};
   final _Source overflow = _Source('other/source-cap-128', false);
@@ -364,6 +446,7 @@ class _Probe {
       'windowMs': (nowUs - lastReportUs) ~/ 1000,
       'sampleEvery': _sampleEvery,
       'counts': Map<String, int>.of(totals),
+      'timings': timings.takeReport(),
       'seconds': [
         for (var s = second - 5; s < second; s++)
           if (s >= 0)
