@@ -26,7 +26,7 @@ env:
 
 jobs:
   apk:
-    name: Build signed arm64 fork APK
+    name: Build signed ARM64 fork APK
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
