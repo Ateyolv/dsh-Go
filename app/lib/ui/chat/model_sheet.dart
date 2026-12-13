@@ -615,15 +615,17 @@ class _ModelSheetState extends ConsumerState<_ModelSheet> {
             constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.4),
             child: SingleChildScrollView(
               key: const ValueKey('model-list'),
-              child: _ModelGrid(
-                models: [for (final entry in entries) entry.display],
-                selected: chosen?.display,
-                onPick: readOnly
-                    ? null
-                    : (model) {
-                        final entry = entries.firstWhere((entry) => identical(entry.display, model));
-                        _pickModel(entry.pickRoute(_selection));
-                      },
+              child: RepaintBoundary(
+                child: _ModelGrid(
+                  models: [for (final entry in entries) entry.display],
+                  selected: chosen?.display,
+                  onPick: readOnly
+                      ? null
+                      : (model) {
+                          final entry = entries.firstWhere((entry) => identical(entry.display, model));
+                          _pickModel(entry.pickRoute(_selection));
+                        },
+                ),
               ),
             ),
           ),

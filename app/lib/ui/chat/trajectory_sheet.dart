@@ -99,14 +99,16 @@ class TrajectorySheet extends ConsumerWidget {
                         child: SingleChildScrollView(
                           controller: controller,
                           padding: const EdgeInsets.only(top: 4, bottom: 8),
-                          child: TrajectoryList(
-                            trace: trace,
-                            total: total,
-                            tools: tools,
-                            inset: 20,
-                            onOpen: (span) =>
-                                Navigator.of(context)
-                                    .push(StepDetailPage.route(sessionId: sessionId, turn: trace.turn, span: span)),
+                          child: RepaintBoundary(
+                            child: TrajectoryList(
+                              trace: trace,
+                              total: total,
+                              tools: tools,
+                              inset: 20,
+                              onOpen: (span) =>
+                                  Navigator.of(context)
+                                      .push(StepDetailPage.route(sessionId: sessionId, turn: trace.turn, span: span)),
+                            ),
                           ),
                         ),
                       ),

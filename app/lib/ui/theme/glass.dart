@@ -169,8 +169,11 @@ class GlassSurface extends StatelessWidget {
     }
 
     if (s.shadows.isNotEmpty) {
+      // A panel-sized blurred path costs a separate pass even with backdrop blur off.
+      // Keep the wrapper stable so switching performance modes preserves the scrollable.
+      final flat = tier == GlassTier.sheet && settled != null && !surfaces.blurEnabled && AppMotion.reduced(context);
       content = CustomPaint(
-        painter: _GlassShadowPainter(shape: shape, shadows: s.shadows, textDirection: textDirection),
+        painter: flat ? null : _GlassShadowPainter(shape: shape, shadows: s.shadows, textDirection: textDirection),
         child: content,
       );
     }

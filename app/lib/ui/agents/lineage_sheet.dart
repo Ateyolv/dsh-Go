@@ -54,13 +54,15 @@ class LineageSheet extends ConsumerWidget {
                       title: l10n.botsNoSubagents,
                       compact: true,
                     )
-                  : SubagentTreeCard(
-                      nodes: nodes,
-                      margin: const EdgeInsets.symmetric(horizontal: kSheetGutter),
-                      onOpen: (node) {
-                        selectSubagent(ref, node.address);
-                        Navigator.of(context).pop();
-                      },
+                  : RepaintBoundary(
+                      child: SubagentTreeCard(
+                        nodes: nodes,
+                        margin: const EdgeInsets.symmetric(horizontal: kSheetGutter),
+                        onOpen: (node) {
+                          selectSubagent(ref, node.address);
+                          Navigator.of(context).pop();
+                        },
+                      ),
                     ),
             ),
           ),

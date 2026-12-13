@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - release/model-first-v1.8.2
+      - perf/overlay-scroll-183
     paths:
       - .github/workflows/fork-apk.yml
       - app/**
@@ -181,14 +182,27 @@ jobs:
           keyPassword=fork-temporary
           EOF
 
-      - name: Build the fork APK with the original package id and no official update feed
-        run: >-
-          tooling/build-apk.sh --keep-daemon --no-companion --no-star --build-name 1.8.3 --
-          --dart-define=DSH_FORK_UPDATES_DISABLED=true
-
-      - name: Verify package, version, signing and checksum
+      - name: Build the branch APK with no official update feed
         run: |
           set -euo pipefail
+          build_args=(--keep-daemon --no-companion --no-star --build-name 1.8.3)
+          if [[ "$GITHUB_REF_NAME" == "perf/overlay-scroll-183" ]]; then
+            build_args+=(--side)
+          fi
+          tooling/build-apk.sh "${build_args[@]}" -- \
+            --dart-define=DSH_FORK_UPDATES_DISABLED=true
+
+      - id: verify_package
+        name: Verify package, version, signing and checksum
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF_NAME" == "perf/overlay-scroll-183" ]]; then
+            expected_package='io.github.ccch1mneyyy.dsh_app.test'
+            artifact_base='dsh-go-1.8.3-test-perf-arm64'
+          else
+            expected_package='io.github.ccch1mneyyy.dsh_app'
+            artifact_base='dsh-go-1.8.3-fork-arm64'
+          fi
           apk=app/build/app/outputs/flutter-apk/app-arm64-release.apk
           test -s "$apk"
           apksigner="$ANDROID_HOME/build-tools/36.0.0/apksigner"
@@ -205,20 +219,21 @@ jobs:
           [[ "$actual_signer" == "$expected_signer" ]]
           test "$(grep -Fc 'Signer #1 certificate SHA-256 digest:' <<< "$signing_report")" -eq 1
           badging=$("$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$apk")
-          python3 - "$badging" <<'PY'
+          python3 - "$badging" "$expected_package" <<'PY'
           import re
           import sys
 
           package_line = next(line for line in sys.argv[1].splitlines() if line.startswith("package:"))
           metadata = dict(re.findall(r"([A-Za-z]+)='([^']*)'", package_line))
-          assert metadata["name"] == "io.github.ccch1mneyyy.dsh_app", metadata
+          assert metadata["name"] == sys.argv[2], metadata
           assert metadata["versionName"] == "1.8.3", metadata
           assert int(metadata["versionCode"]) > 12110132, metadata
           print(package_line)
           PY
           mkdir -p "$RUNNER_TEMP/dsh-go-fork-apk"
-          cp "$apk" "$RUNNER_TEMP/dsh-go-fork-apk/dsh-go-1.8.3-fork-arm64.apk"
-          (cd "$RUNNER_TEMP/dsh-go-fork-apk" && sha256sum dsh-go-1.8.3-fork-arm64.apk > SHA256SUMS)
+          cp "$apk" "$RUNNER_TEMP/dsh-go-fork-apk/$artifact_base.apk"
+          (cd "$RUNNER_TEMP/dsh-go-fork-apk" && sha256sum "$artifact_base.apk" > SHA256SUMS)
+          echo "artifact_base=$artifact_base" >> "$GITHUB_OUTPUT"
           cat "$RUNNER_TEMP/dsh-go-fork-apk/SHA256SUMS"
 
       - name: Remove signing material
@@ -227,9 +242,9 @@ jobs:
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: dsh-go-1.8.3-fork-arm64
+          name: ${{ steps.verify_package.outputs.artifact_base }}
           path: |
-            ${{ runner.temp }}/dsh-go-fork-apk/dsh-go-1.8.3-fork-arm64.apk
+            ${{ runner.temp }}/dsh-go-fork-apk/${{ steps.verify_package.outputs.artifact_base }}.apk
             ${{ runner.temp }}/dsh-go-fork-apk/SHA256SUMS
           retention-days: 14
           if-no-files-found: error
