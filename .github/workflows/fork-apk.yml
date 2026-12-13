@@ -64,11 +64,105 @@ jobs:
           printf 'sdk.dir=%s\nflutter.sdk=%s\n' "$ANDROID_HOME" "$FLUTTER_ROOT" > android/local.properties
           sed -i 's#mirrors.cloud.tencent.com/gradle/#services.gradle.org/distributions/#' android/gradle/wrapper/gradle-wrapper.properties
 
-      - name: Build the pinned arm64 runtime
+      - name: Test DSH patch inputs
+        run: python3 -I runtime/tests/test_patch_dsh.py
+
+      - id: runtime_build
+        name: Build the pinned arm64 runtime
         run: |
           set -euo pipefail
-          python3 -I runtime/tests/test_patch_dsh.py
-          bash runtime/build-runtime.sh arm64-v8a
+          if bash runtime/build-runtime.sh arm64-v8a 2>&1 | tee "$RUNNER_TEMP/runtime-build.log"; then
+            echo 'needs_fallback=false' >> "$GITHUB_OUTPUT"
+          elif grep -Fq 'download failed for /home/runner/work/dsh-Go/dsh-Go/runtime/.cache/termux/proot_5.1.107.104_aarch64.deb' "$RUNNER_TEMP/runtime-build.log" \
+            && grep -Eq 'curl: \(22\) The requested URL returned error: 404' "$RUNNER_TEMP/runtime-build.log"; then
+            echo 'Pinned Termux PRoot package is missing from its upstream mirror; use the hash-verified v1.8.2 runtime.'
+            echo 'needs_fallback=true' >> "$GITHUB_OUTPUT"
+          else
+            exit 1
+          fi
+
+      - if: steps.runtime_build.outputs.needs_fallback == 'true'
+        name: Restore verified v1.8.2 runtime bundle
+        env:
+          UPSTREAM_APK_SHA256: 62042f12feafbc76cb59826fa0fa6926236a08861f68e6e463211c61bb3e28f9
+        run: |
+          set -euo pipefail
+          apk="$RUNNER_TEMP/upstream-v1.8.2-arm64.apk"
+          curl -fL --retry 3 --retry-delay 2 --connect-timeout 20 \
+            'https://github.com/ccch1mneyyy/dsh-Go/releases/download/v1.8.2/dsh-go-1.8.2-arm64.apk' \
+            -o "$apk"
+          printf '%s  %s\n' "$UPSTREAM_APK_SHA256" "$apk" | sha256sum -c -
+          python3 -I - "$apk" <<'PY'
+          import json
+          import shutil
+          import stat
+          import sys
+          import zipfile
+          from pathlib import Path, PurePosixPath
+
+          repo = Path.cwd().resolve()
+          out = repo / 'runtime/out/arm64-v8a'
+          assert out.resolve() == out and out.parent == repo / 'runtime/out', out
+          required_jni = {'libproot.so', 'libproot-loader.so', 'libtalloc.so', 'libandroid-shmem.so'}
+
+          with zipfile.ZipFile(sys.argv[1]) as apk:
+              manifest_name = 'assets/runtime/manifest.json'
+              manifest = json.loads(apk.read(manifest_name))
+              assert manifest.get('abi') == 'arm64-v8a', manifest.get('abi')
+              schema = manifest.get('schema', 1)
+              assert type(schema) is int and schema in (1, 2), schema
+              jni = manifest.get('jniLibs')
+              assert isinstance(jni, dict) and required_jni <= jni.keys(), jni
+              assert all(Path(name).name == name and name.startswith('lib') and name.endswith('.so')
+                         and name not in {'libapp.so', 'libflutter.so'} for name in jni), jni
+
+              if schema == 1:
+                  archives = [manifest['rootfs']]
+              else:
+                  layers = manifest.get('layers')
+                  assert isinstance(layers, dict) and set(layers) == {'base', 'engine'}, layers
+                  archives = [layers[kind]['asset'] for kind in ('base', 'engine')]
+              for name in archives:
+                  assert name in {f'rootfs-arm64-v8a.tar.{suffix}' for suffix in ('xz', 'gz')} \
+                      | {f'{kind}-arm64-v8a.tar.{suffix}' for kind in ('base', 'engine') for suffix in ('xz', 'gz')}, name
+
+              members = {}
+              for info in apk.infolist():
+                  if info.is_dir():
+                      continue
+                  name = info.filename
+                  if name.startswith('assets/runtime/'):
+                      relative = PurePosixPath(name)
+                      assert not relative.is_absolute() and '..' not in relative.parts, name
+                      assert not stat.S_ISLNK(info.external_attr >> 16), name
+                      members[name] = relative
+              for name in archives:
+                  source = f'assets/runtime/{name}'
+                  assert source in members, source
+              for name in jni:
+                  source = f'lib/arm64-v8a/{name}'
+                  apk.getinfo(source)
+                  destination = PurePosixPath('jniLibs/arm64-v8a') / name
+                  assert destination.as_posix() not in {path.as_posix() for path in members.values()}
+                  members[source] = destination
+              for source in members:
+                  apk.getinfo(source)
+
+              if out.exists():
+                  assert out.is_dir() and not out.is_symlink(), out
+                  shutil.rmtree(out)
+              for source, relative in members.items():
+                  target = out.joinpath(*relative.parts)
+                  target.parent.mkdir(parents=True, exist_ok=True)
+                  with apk.open(source) as src, target.open('wb') as dst:
+                      shutil.copyfileobj(src, dst)
+                  if relative.parts[0] == 'jniLibs':
+                      target.chmod(0o755)
+          PY
+
+      - name: Verify the arm64 runtime bundle and build tawcroot
+        run: |
+          set -euo pipefail
           python3 -I tooling/check_runtime_bundle.py arm64
           python3 -I runtime/tawcroot/build.py
 
