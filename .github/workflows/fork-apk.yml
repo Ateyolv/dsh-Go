@@ -1,0 +1,141 @@
+name: Fork APK build
+
+on:
+  push:
+    branches:
+      - release/model-first-v1.8.2
+    paths:
+      - .github/workflows/fork-apk.yml
+      - app/**
+      - packages/**
+      - runtime/**
+      - tooling/**
+      - sdk/plugin-kit/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: 3.47.7
+  GRADLE_VERSION: 9.3.1
+  NDK_VERSION: 28.2.13676358
+  TZ: Asia/Shanghai
+  GRADLE_OPTS: -Xmx2560m -XX:MaxMetaspaceSize=768m -XX:ReservedCodeCacheSize=256m -Dorg.gradle.daemon=false -Dorg.gradle.vfs.watch=false -Dorg.gradle.workers.max=2
+  DSH_MAVEN_MIRRORS: '0'
+
+jobs:
+  apk:
+    name: Build signed arm64 fork APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Install pinned Android SDK components
+        run: |
+          set -euo pipefail
+          set +o pipefail
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          set -o pipefail
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-36" "build-tools;36.0.0" "ndk;${NDK_VERSION}"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+
+      - name: Prepare the Flutter Gradle wrapper
+        working-directory: app
+        run: |
+          set -euo pipefail
+          flutter precache --universal
+          flutter pub get --enforce-lockfile
+          printf 'sdk.dir=%s\nflutter.sdk=%s\n' "$ANDROID_HOME" "$FLUTTER_ROOT" > android/local.properties
+          sed -i 's#mirrors.cloud.tencent.com/gradle/#services.gradle.org/distributions/#' android/gradle/wrapper/gradle-wrapper.properties
+
+      - name: Build the pinned arm64 runtime
+        run: |
+          set -euo pipefail
+          python3 -I runtime/tests/test_patch_dsh.py
+          bash runtime/build-runtime.sh arm64-v8a
+          python3 -I tooling/check_runtime_bundle.py arm64
+          python3 -I runtime/tawcroot/build.py
+
+      - name: Materialize a job-scoped fork signing key
+        run: |
+          set -euo pipefail
+          keytool -genkeypair -noprompt -keystore "$RUNNER_TEMP/fork-release.jks" -storetype JKS \
+            -storepass fork-temporary -keypass fork-temporary -alias dsh-go-fork \
+            -keyalg RSA -keysize 3072 -validity 3650 \
+            -dname 'CN=DSH Go Fork Artifact Build, O=Ateyolv, C=US'
+          umask 077
+          cat > app/android/key.properties <<EOF
+          storeFile=$RUNNER_TEMP/fork-release.jks
+          storePassword=fork-temporary
+          keyAlias=dsh-go-fork
+          keyPassword=fork-temporary
+          EOF
+
+      - name: Build the fork APK with the original package id and no official update feed
+        run: >-
+          tooling/build-apk.sh --keep-daemon --no-companion --no-star --build-name 1.8.3 --
+          --dart-define=DSH_FORK_UPDATES_DISABLED=true
+
+      - name: Verify package, version, signing and checksum
+        run: |
+          set -euo pipefail
+          apk=app/build/app/outputs/flutter-apk/app-arm64-release.apk
+          test -s "$apk"
+          apksigner="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          signing_report=$("$apksigner" verify --verbose --print-certs --min-sdk-version 21 "$apk")
+          printf '%s\n' "$signing_report"
+          for scheme in 'Verified using v1 scheme (JAR signing): true' \
+                        'Verified using v2 scheme (APK Signature Scheme v2): true' \
+                        'Verified using v3 scheme (APK Signature Scheme v3): true'; do
+            [[ "$signing_report" == *"$scheme"* ]]
+          done
+          expected_signer=$(keytool -exportcert -keystore "$RUNNER_TEMP/fork-release.jks" \
+            -storepass fork-temporary -alias dsh-go-fork | sha256sum | cut -d' ' -f1)
+          actual_signer=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' <<< "$signing_report" | tr -d ':' | tr 'A-F' 'a-f')
+          [[ "$actual_signer" == "$expected_signer" ]]
+          test "$(grep -Fc 'Signer #1 certificate SHA-256 digest:' <<< "$signing_report")" -eq 1
+          badging=$("$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$apk")
+          python3 - "$badging" <<'PY'
+          import re
+          import sys
+
+          package_line = next(line for line in sys.argv[1].splitlines() if line.startswith("package:"))
+          metadata = dict(re.findall(r"([A-Za-z]+)='([^']*)'", package_line))
+          assert metadata["name"] == "io.github.ccch1mneyyy.dsh_app", metadata
+          assert metadata["versionName"] == "1.8.3", metadata
+          assert int(metadata["versionCode"]) > 12110132, metadata
+          print(package_line)
+          PY
+          mkdir -p "$RUNNER_TEMP/dsh-go-fork-apk"
+          cp "$apk" "$RUNNER_TEMP/dsh-go-fork-apk/dsh-go-1.8.3-fork-arm64.apk"
+          (cd "$RUNNER_TEMP/dsh-go-fork-apk" && sha256sum dsh-go-1.8.3-fork-arm64.apk > SHA256SUMS)
+          cat "$RUNNER_TEMP/dsh-go-fork-apk/SHA256SUMS"
+
+      - name: Remove signing material
+        if: always()
+        run: rm -f "$RUNNER_TEMP/fork-release.jks" app/android/key.properties
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dsh-go-1.8.3-fork-arm64
+          path: |
+            ${{ runner.temp }}/dsh-go-fork-apk/dsh-go-1.8.3-fork-arm64.apk
+            ${{ runner.temp }}/dsh-go-fork-apk/SHA256SUMS
+          retention-days: 14
+          if-no-files-found: error

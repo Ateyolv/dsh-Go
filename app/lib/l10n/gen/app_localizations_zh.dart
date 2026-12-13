@@ -29561,6 +29561,9 @@ class L10nZh extends L10n {
   String get viewModelSelect => '选择模型';
 
   @override
+  String get viewModelProvider => '服务商';
+
+  @override
   String get viewModelThinkingOff => '不思考';
 
   @override

@@ -78,7 +78,7 @@ void _measure(String page, WidgetTester tester, DateTime start, ScrollableState 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  testWidgets('model page keeps filter and scroll identity through a 3-second refresh', (tester) async {
+  testWidgets('model page keeps choices and scroll identity through a 3-second refresh', (tester) async {
     usePhoneView(tester);
     final host = ListHost('A');
     addTearDown(host.client.close);
@@ -87,6 +87,7 @@ void main() {
       'id': 'q',
       'name': 'Secondary',
       'models': [
+        {'id': 'q-A-0', 'name': 'A Model 0', 'description': 'Description'},
         for (var i = 0; i < 40; i++) {'id': 'q-$i', 'name': 'Q Model $i', 'description': 'Description'},
       ],
     });
@@ -100,7 +101,11 @@ void main() {
             return Scaffold(
               body: Center(
                 child: TextButton(
-                  onPressed: () => showModelSheet(context, current: null, onSelected: (_) => picks++),
+                  onPressed: () => showModelSheet(
+                    context,
+                    current: const ModelSelection(provider: 'p', model: 'A-0'),
+                    onSelected: (_) => picks++,
+                  ),
                   child: const Text('open'),
                 ),
               ),
@@ -129,7 +134,10 @@ void main() {
     await tester.tap(find.text('Secondary'));
     await tester.pump(const Duration(milliseconds: 250));
     final pill = tester.widget<SegmentedPill<String>>(find.byType(SegmentedPill<String>).first);
-    expect(pill.selected, 'q');
+    expect(pill.selected, 'p');
+    expect(pill.onChanged, isNull, reason: 'cached providers are not selection authority');
+    expect(find.text('Q Model 0'), findsOneWidget, reason: 'models are no longer provider-filtered');
+    expect(picks, 0);
     final before = scroll.position.pixels;
     await tester.drag(_scrollFinder(scroll), const Offset(0, -300));
     await tester.pump(const Duration(milliseconds: 200));
@@ -142,7 +150,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(_scroll(tester), same(scroll));
     expect(scroll.position.pixels, closeTo(held, 0.01));
-    expect(tester.widget<SegmentedPill<String>>(find.byType(SegmentedPill<String>).first).selected, 'q');
+    final readyPill = tester.widget<SegmentedPill<String>>(find.byType(SegmentedPill<String>).first);
+    expect(readyPill.selected, 'p');
+    expect(readyPill.onChanged, isNotNull);
     expect(c.read(modelListViewProvider).readOnly, isFalse);
     await tester.pumpWidget(const SizedBox());
   });

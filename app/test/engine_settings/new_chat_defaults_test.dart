@@ -264,8 +264,6 @@ void main() {
     final host = await pumpDefaults(tester);
     await tester.tap(find.text('DeepSeek-V4.1-Flash'));
     await settle(tester);
-    await tester.tap(find.text('My Gateway'));
-    await settle(tester);
     await tester.tap(find.text('Qwen3 Coder'));
     await settle(tester);
     expect(host.mutates(), isEmpty);
@@ -313,8 +311,6 @@ void main() {
     await _pumpRemoteProviders(tester, host);
     await tester.tap(find.text('DeepSeek-V4.1-Flash'));
     await settle(tester);
-    await tester.tap(find.text('My Gateway'));
-    await settle(tester);
     await tester.tap(find.text('Qwen3 Coder'));
     await settle(tester);
     await tester.tap(find.text(appL10n.nearbyManageModels));
@@ -338,8 +334,6 @@ void main() {
   testWidgets('base effort cannot be silently inherited by a non-thinking model', (tester) async {
     final host = await pumpDefaults(tester, effort: 'high');
     await tester.tap(find.text('DeepSeek-V4.1-Flash · ${appL10n.viewModelThinkingHigh}'));
-    await settle(tester);
-    await tester.tap(find.text('My Gateway'));
     await settle(tester);
     await tester.tap(find.text('Qwen3 Coder'));
     await settle(tester);

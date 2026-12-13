@@ -20,6 +20,7 @@ library;
 
 /// GitHub repository the releases live in.
 const updateRepo = 'ccch1mneyyy/dsh-go';
+const _forkUpdatesDisabled = bool.fromEnvironment('DSH_FORK_UPDATES_DISABLED');
 
 /// `releases/latest` of the REST API: tag, notes, assets with sizes and
 /// SHA-256 digests. Unauthenticated: 60 requests per hour per IP.
@@ -158,15 +159,19 @@ const _betaOriginDefine = String.fromEnvironment('DSH_BETA_CHANNEL_ORIGIN', defa
 /// Whether this build is pinned to the standalone `DSH Run` preview track.
 bool get isRunUpdateChannel => _channelDefine.trim().toLowerCase() == runUpdateChannel;
 
-/// The configuration the app ships with (see the library comment for overrides).
-UpdateSources defaultUpdateSources() => buildUpdateSources(
-  mirror: _mirrorDefine,
-  feed: _feedDefine == _unset ? null : _feedDefine,
-  accelerators: _mirrorsDefine == _unset ? null : _mirrorsDefine,
-  updateChannel: _channelDefine,
-  channelToken: _betaTokenDefine,
-  channelOrigin: _betaOriginDefine,
-);
+/// Fork builds can disable updates when their signing key differs from upstream.
+/// The configuration this build ships with is derived from its defines.
+UpdateSources defaultUpdateSources() {
+  if (_forkUpdatesDisabled) return const UpdateSources(useGithubApi: false, mirrors: []);
+  return buildUpdateSources(
+    mirror: _mirrorDefine,
+    feed: _feedDefine == _unset ? null : _feedDefine,
+    accelerators: _mirrorsDefine == _unset ? null : _mirrorsDefine,
+    updateChannel: _channelDefine,
+    channelToken: _betaTokenDefine,
+    channelOrigin: _betaOriginDefine,
+  );
+}
 
 /// [defaultUpdateSources] from the defines' values: [mirror] is the origin of
 /// a copy of the release files ('' = none); [feed] another manifest to ask
