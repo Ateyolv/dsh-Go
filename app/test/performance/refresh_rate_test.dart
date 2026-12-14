@@ -323,25 +323,38 @@ void main() {
       await tester.pump();
       expect(calls, ['setRefreshRateMode auto', 'setRefreshRateMode max']);
     });
-
-    testWidgets('leaving max for auto starts inactive, as the native side does', (tester) async {
-      final calls = record();
-      final service = RefreshRateService.instance;
-      service.start();
-      frames(10, cadence, from: blink);
-      await service.setMode(RefreshRateMode.max);
-      await service.setMode(RefreshRateMode.auto);
-      await tester.pump();
-      expect(calls, [
-        'setRefreshRateMode auto',
-        'setFrameActive true',
-        'setRefreshRateMode max',
-        'setRefreshRateMode auto',
-      ]);
-      await tester.pump(RefreshRateService.idleAfter);
-      expect(calls.length, 4);
-    });
   });
+
+  for (final os in ['android', 'ohos']) {
+    for (final mode in [RefreshRateMode.system, RefreshRateMode.max]) {
+      testWidgets('$os releases active frames on auto → ${mode.name} → auto', (tester) async {
+        RefreshRateService.operatingSystem = os;
+        final calls = record();
+        final service = RefreshRateService.instance;
+        service.start();
+        var at = await play(tester, RefreshRateService.motionFrames + 1, cadence, from: blink);
+        await service.setMode(mode);
+        await service.setMode(RefreshRateMode.auto);
+        expect(calls, [
+          'setRefreshRateMode auto',
+          'setFrameActive true',
+          'setRefreshRateMode ${mode.name}',
+          'setFrameActive false',
+          'setRefreshRateMode auto',
+        ]);
+
+        // A gap across a mode switch must not count towards a new burst.
+        calls.clear();
+        at = await play(tester, RefreshRateService.motionFrames, cadence, from: at);
+        await tester.pump(RefreshRateService.idleAfter);
+        expect(calls, isEmpty);
+
+        await play(tester, RefreshRateService.motionFrames + 1, cadence, from: at + RefreshRateService.idleAfter);
+        await tester.pump(RefreshRateService.idleAfter);
+        expect(calls, ['setFrameActive true', 'setFrameActive false']);
+      });
+    }
+  }
 
   group('frame cache', () {
     /// A channel that only records; the OS is the provider's, as the app reads it.

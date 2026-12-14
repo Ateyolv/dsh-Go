@@ -55254,6 +55254,12 @@ abstract class L10n {
   /// **'选择模型'**
   String get viewModelSelect;
 
+  /// No description provided for @viewModelProvider.
+  ///
+  /// In zh, this message translates to:
+  /// **'服务商'**
+  String get viewModelProvider;
+
   /// No description provided for @viewModelThinkingOff.
   ///
   /// In zh, this message translates to:

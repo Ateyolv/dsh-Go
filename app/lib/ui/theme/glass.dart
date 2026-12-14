@@ -127,6 +127,7 @@ class GlassSurface extends StatelessWidget {
     final textDirection = Directionality.maybeOf(context);
     final shape = _shapeFor(themeStyle, textDirection);
     final tappable = onTap != null || onLongPress != null;
+    final flatRendering = AppMotion.flatRendering(context);
 
     Widget content = child ?? const SizedBox.shrink();
     if (padding != null) content = Padding(padding: padding!, child: content);
@@ -150,7 +151,7 @@ class GlassSurface extends StatelessWidget {
         shape: shape,
         hairline: s.hairline,
         hairlineWidth: s.hairlineWidth,
-        rim: s.rim,
+        rim: flatRendering ? Colors.transparent : s.rim,
         textDirection: textDirection,
       ),
       child: DecoratedBox(
@@ -170,7 +171,7 @@ class GlassSurface extends StatelessWidget {
 
     if (s.shadows.isNotEmpty) {
       content = CustomPaint(
-        painter: _GlassShadowPainter(shape: shape, shadows: s.shadows, textDirection: textDirection),
+        painter: flatRendering ? null : _GlassShadowPainter(shape: shape, shadows: s.shadows, textDirection: textDirection),
         child: content,
       );
     }

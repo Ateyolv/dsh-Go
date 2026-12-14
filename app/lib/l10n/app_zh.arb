@@ -18559,6 +18559,7 @@
     }
   },
   "viewModelSelect": "选择模型",
+  "viewModelProvider": "服务商",
   "viewModelThinkingOff": "不思考",
   "viewModelThinkingMinimal": "极少",
   "viewModelThinkingLow": "低",

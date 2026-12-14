@@ -81,6 +81,11 @@ abstract final class SettingsHues {
   static const help = 7;
 }
 
+({StatusTone tone, String label}) _engineSummary(LocalRuntimeState state) {
+  final view = EngineStatusView.of(state);
+  return (tone: view.tone, label: view.label);
+}
+
 /// Settings hub: search, the overview card (account, balance, engine), then
 /// six groups by what people come to do — AI, 能力, 外观, 通用, 主机, 帮助与
 /// 关于. Every row that opens a page says
@@ -95,9 +100,8 @@ class SettingsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
-    final settings = ref.watch(settingsProvider);
-    final runtime = ref.watch(localRuntimeProvider);
-    final engine = EngineStatusView.of(runtime);
+    final foldCompletedTurns = ref.watch(settingsProvider.select((s) => s.foldCompletedTurns));
+    final engine = ref.watch(localRuntimeProvider.select(_engineSummary));
     final colors = DshColors.of(context);
     final notifier = ref.read(settingsProvider.notifier);
     final android = ref.watch(androidSystemFeaturesProvider);
@@ -114,12 +118,22 @@ class SettingsScreen extends ConsumerWidget {
         ? (replyPrefsSummary(ref) == null ? l10n.commonNotSet : l10n.hubValueSet)
         : null;
     // 能力.
-    final phone = android || ios ? ref.watch(phoneProvider) : null;
-    final phoneValue = phone == null || !phone.loaded || !phone.status.ready
+    final phone = android || ios
+        ? ref.watch(
+            phoneProvider.select(
+              (s) => (
+                ready: s.loaded && s.status.ready,
+                enabled: s.status.enabled,
+                connected: ios ? s.status.bridgeListening : s.status.a11y.ok,
+              ),
+            ),
+          )
+        : null;
+    final phoneValue = phone == null || !phone.ready
         ? null
-        : !phone.status.enabled
+        : !phone.enabled
         ? l10n.hubValueOff
-        : (ios ? phone.status.bridgeListening : phone.status.a11y.ok)
+        : phone.connected
         ? l10n.pluginsTurnedOn
         : l10n.hubValueOneStep;
     final plugins = ref.watch(installedPluginsProvider.select((s) => s.value?.length));
@@ -134,8 +148,9 @@ class SettingsScreen extends ConsumerWidget {
     final ssh = ref.watch(hostsProvider.select((s) => s.ssh.length));
     final hostName = host.isLocal ? l10n.commonThisPhone : ref.watch(hostNameProvider(host)) ?? l10n.commonRemoteHost;
     // 帮助与关于.
-    final update = ref.watch(appUpdateProvider);
-    final newVersion = update.hasUpdate && !update.isSkipped;
+    final (newVersion, versionName) = ref.watch(
+      appUpdateProvider.select((s) => (s.hasUpdate && !s.isSkipped, s.current.name)),
+    );
 
     final page = AppPage.list(
       title: l10n.commonSettings,
@@ -235,7 +250,7 @@ class SettingsScreen extends ConsumerWidget {
               icon: AppIcons.foldTurns,
               tint: SettingsHues.appearance,
               spot: Spots.foldTurns,
-              value: settings.foldCompletedTurns,
+              value: foldCompletedTurns,
               onChanged: (v) => unawaited(notifier.setFoldCompletedTurns(v)),
             ),
             if (slim.shows(SlimFeature.pets)) const PetEntryTile(tint: SettingsHues.appearance),
@@ -337,8 +352,8 @@ class SettingsScreen extends ConsumerWidget {
               value: newVersion
                   ? UpdateBadge(l10n.hubAboutNewVersion)
                   : ref.watch(easterEggProvider.select((s) => s.isStargazer))
-                  ? StargazerHubPill(version: update.current.name)
-                  : Text(update.current.name, style: AppType.tabular(Theme.of(context).textTheme.bodyMedium!)),
+                  ? StargazerHubPill(version: versionName)
+                  : Text(versionName, style: AppType.tabular(Theme.of(context).textTheme.bodyMedium!)),
               onTap: () => _push(context, const AboutPage()),
             ),
           ],
@@ -405,14 +420,15 @@ class _SettingsOverviewState extends ConsumerState<SettingsOverview> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final account = ref.watch(accountProvider);
-    final settings = ref.watch(settingsProvider);
+    final maskedKey = ref.watch(settingsProvider.select((s) => s.hasApiKey ? maskApiKey(s.apiKey) : null));
     final balance = ref.watch(balanceProvider);
     final wallets = ref.watch(accountWalletBalanceProvider);
-    final runtime = ref.watch(localRuntimeProvider);
-    final engine = EngineStatusView.of(runtime);
-    final colors = DshColors.of(context);
+    final engine = ref.watch(localRuntimeProvider.select(_engineSummary));
+    final runtimeMissing = ref.watch(localRuntimeProvider.select((s) => s.status.runtimeMissing));
+    final dsh = ref.watch(localRuntimeProvider.select((s) => s.status.dshVersion));
     final active = ref.watch(activeHostProvider);
-    final remoteOnly = runtime.status.runtimeMissing && !active.isLocal;
+    final remoteOnly = runtimeMissing && !active.isLocal;
+    final colors = DshColors.of(context);
 
     // The account's wallets when signed in; otherwise the key's balance.
     final money = account.signedIn && wallets != null ? balanceFromAccount(wallets) : balance.balance;
@@ -446,14 +462,14 @@ class _SettingsOverviewState extends ConsumerState<SettingsOverview> {
         subtitle = [l10n.commonRemoteHost, link.label].join(' · ');
         warn = link.tone == StatusTone.error || link.tone == StatusTone.warn;
         hostLink = link.label;
-      case _ when settings.hasApiKey:
+      case _ when maskedKey != null:
         leading = const OverviewGlyph(AppIcons.apiKey);
         title = l10n.hubSettingsApiKey;
         if (balance.status == BalanceStatus.invalidKey) {
           subtitle = l10n.hubSettingsInvalidKey;
           warn = true;
         } else {
-          subtitle = balanceLine ?? maskApiKey(settings.apiKey);
+          subtitle = balanceLine ?? maskedKey;
           mono = balanceLine == null;
           warn = low;
         }
@@ -466,7 +482,6 @@ class _SettingsOverviewState extends ConsumerState<SettingsOverview> {
         title = l10n.hubSettingsSignInAccount;
         subtitle = l10n.hubSettingsOrApiKey;
     }
-    final dsh = runtime.status.dshVersion;
     // The card is 账号's way in (its title is whoever is signed in).
     return SpotAnchor(
       spot: SettingsIndex.entry(SettingsPageId.account),

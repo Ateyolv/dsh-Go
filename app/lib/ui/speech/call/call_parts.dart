@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
 import '../../../feel/feel.dart';
+import '../../common/decorative_shader_mask.dart';
 import '../../theme/theme.dart';
 import 'call_visuals.dart';
 
@@ -447,7 +448,7 @@ class _CaptionWindowState extends State<CaptionWindow> {
       return SizedBox(
         width: double.infinity,
         height: height / count * lines,
-        child: ShaderMask(
+        child: DecorativeShaderMask(
           shaderCallback: (rect) => LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,

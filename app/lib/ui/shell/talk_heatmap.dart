@@ -26,6 +26,7 @@ import '../../l10n/l10n.dart';
 import '../../state/talk_backfill.dart';
 import '../../state/talk_days_state.dart';
 import '../../state/visit_days_state.dart';
+import '../common/edge_fade.dart';
 import '../common/pressable.dart';
 import '../common/sliding_number.dart';
 import '../theme/theme.dart';
@@ -455,10 +456,8 @@ class _TalkHeatmapState extends ConsumerState<TalkHeatmap> with TickerProviderSt
                       ),
                     ),
                     Expanded(
-                      child: _EdgeFade(
-                        scroll: _scroll,
-                        // The whole year in view: no edge to fade.
-                        enabled: !whole,
+                      child: HorizontalEdgeFade(
+                        extent: 18,
                         child: SingleChildScrollView(
                           controller: _scroll,
                           scrollDirection: Axis.horizontal,
@@ -581,53 +580,6 @@ class _BreathingState extends State<_Breathing> with SingleTickerProviderStateMi
   Widget build(BuildContext context) => FadeTransition(
     opacity: _breath.drive(Tween(begin: 0.45, end: 1.0).chain(CurveTween(curve: Curves.easeInOut))),
     child: widget.child,
-  );
-}
-
-/// The year runs off the left edge (and, scrolled back, the right): it fades
-/// there rather than being cut.
-class _EdgeFade extends StatelessWidget {
-  const _EdgeFade({required this.scroll, required this.enabled, required this.child});
-
-  final ScrollController scroll;
-  final bool enabled;
-  final Widget child;
-
-  static const _width = 18.0;
-
-  @override
-  Widget build(BuildContext context) => !enabled ? child : ListenableBuilder(
-    listenable: scroll,
-    builder: (context, child) {
-      var left = 0.0;
-      var right = 0.0;
-      if (scroll.hasClients && scroll.position.hasContentDimensions) {
-        final p = scroll.position;
-        // Reversed: 0 is the right end.
-        left = ((p.maxScrollExtent - p.pixels) / _width).clamp(0.0, 1.0);
-        right = (p.pixels / _width).clamp(0.0, 1.0);
-      } else {
-        left = 1;
-      }
-      if (left == 0 && right == 0) return child!;
-      return ShaderMask(
-        blendMode: BlendMode.dstIn,
-        shaderCallback: (rect) {
-          final edge = _width / rect.width;
-          return LinearGradient(
-            colors: [
-              Colors.white.withValues(alpha: 1 - left),
-              Colors.white,
-              Colors.white,
-              Colors.white.withValues(alpha: 1 - right),
-            ],
-            stops: [0, edge, 1 - edge, 1],
-          ).createShader(rect);
-        },
-        child: child,
-      );
-    },
-    child: child,
   );
 }
 
