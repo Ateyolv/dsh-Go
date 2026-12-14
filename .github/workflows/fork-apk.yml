@@ -184,7 +184,7 @@ jobs:
       - name: Build the branch APK with no official update feed
         run: |
           set -euo pipefail
-          build_args=(--keep-daemon --no-companion --no-star --side --build-name 1.8.3 --build-number 126121414)
+          build_args=(--keep-daemon --no-companion --no-star --side --build-name 1.8.3 --build-number 126121421)
           tooling/build-apk.sh "${build_args[@]}" -- \
             --dart-define=DSH_FORK_UPDATES_DISABLED=true
 
@@ -193,7 +193,7 @@ jobs:
         run: |
           set -euo pipefail
           expected_package='io.github.ccch1mneyyy.dsh_app.test'
-          artifact_base='dsh-go-1.8.3-test-lightweight-gpu-arm64'
+          artifact_base='dsh-go-1.8.3-test-scroll-fluidity-arm64'
           apk=app/build/app/outputs/flutter-apk/app-arm64-release.apk
           test -s "$apk"
           apksigner="$ANDROID_HOME/build-tools/36.0.0/apksigner"
@@ -218,7 +218,7 @@ jobs:
           metadata = dict(re.findall(r"([A-Za-z]+)='([^']*)'", package_line))
           assert metadata["name"] == sys.argv[2], metadata
           assert metadata["versionName"] == "1.8.3", metadata
-          assert int(metadata["versionCode"]) > 12110132, metadata
+          assert int(metadata["versionCode"]) == 126121421, metadata
           print(package_line)
           PY
           mkdir -p "$RUNNER_TEMP/dsh-go-fork-apk"

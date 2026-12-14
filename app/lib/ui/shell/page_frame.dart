@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../l10n/l10n.dart';
+import '../common/page_hero.dart' show PageHeroTitleScope;
 import '../common/ui_trace.dart';
 import '../common/side_insets.dart';
 import '../settings/index/spot_anchor.dart' show seekSpot;
@@ -14,12 +15,7 @@ import '../theme/theme.dart';
 /// Supplies a custom backdrop to descendant [AppPage] widgets in place of the
 /// default [AppBackdrop] (e.g. 伙伴小屋's scene or custom image behind subpages).
 class AppPageBackdrop extends InheritedWidget {
-  const AppPageBackdrop({
-    super.key,
-    required this.token,
-    required this.builder,
-    required super.child,
-  });
+  const AppPageBackdrop({super.key, required this.token, required this.builder, required super.child});
 
   /// Equality key used to rebuild descendant pages when backdrop inputs change.
   final Object? token;
@@ -119,23 +115,25 @@ class AppPage extends StatefulWidget {
 
 class _AppPageState extends State<AppPage> {
   static const _maxHeaderHeight = 400.0;
+  static const _veilFadeDistance = 24.0;
   final _controller = ScrollController();
 
-  /// Scroll offset; the header fade, the bar title and the top fade all follow
-  /// it continuously (no threshold flips).
-  final _offset = ValueNotifier(0.0);
+  // Keep the viewport at full scroll precision. Each part of the chrome listens
+  // only to the value it paints, including in the continuous motion profile.
+  final _header = ValueNotifier((opacity: 1.0, scale: 1.0));
+  final _veilOpacity = ValueNotifier(0.0);
+  late final _barOpacity = ValueNotifier(_hasHeader ? 0.0 : 1.0);
+  bool _flatRendering = false;
+  double _headerHeight = 56;
+  double _headlineOffset = 56;
 
-  /// The large title or hero, measured so the hand-off to the bar title lands
-  /// when the headline is actually under the bar.
   final _headerKey = GlobalKey();
+  final _headlineKey = GlobalKey();
 
   @override
   void initState() {
     super.initState();
-    // Beyond the tallest header, all three fades have reached their endpoints.
-    _controller.addListener(() {
-      _offset.value = _controller.hasClients ? math.min(_controller.offset, _maxHeaderHeight) : 0.0;
-    });
+    _controller.addListener(_updateOffset);
     // Opened for one row (a search result, a row link): bring it into view.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(seekSpot(context, _controller));
@@ -143,29 +141,52 @@ class _AppPageState extends State<AppPage> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _flatRendering = AppMotion.flatRendering(context);
+    _updateOffset();
+  }
+
+  void _updateOffset() {
+    final offset = _controller.hasClients ? _controller.offset : 0.0;
+    if (_flatRendering) {
+      _veilOpacity.value = offset > 0 ? 1 : 0;
+      _barOpacity.value = !_hasHeader || offset >= _headlineOffset ? 1 : 0;
+      _header.value = offset < _headerHeight ? const (opacity: 1.0, scale: 1.0) : const (opacity: 0.0, scale: 1.0);
+      return;
+    }
+    final height = _headerHeight.clamp(40.0, _maxHeaderHeight);
+    _veilOpacity.value = (offset / _veilFadeDistance).clamp(0.0, 1.0);
+    _barOpacity.value = _hasHeader ? ((offset - height * 0.4) / 20).clamp(0.0, 1.0) : 1;
+    _header.value = (
+      opacity: (1 - offset / (height * 0.6)).clamp(0.0, 1.0),
+      scale: 1 + (-offset / 900).clamp(0.0, 0.1),
+    );
+  }
+
+  @override
   void dispose() {
     _controller.dispose();
-    _offset.dispose();
+    _header.dispose();
+    _veilOpacity.dispose();
+    _barOpacity.dispose();
     super.dispose();
   }
 
   bool get _hasHeader => widget.hero != null || widget.showLargeTitle;
 
-  /// Last measured header height (after layout; never read during build).
-  double _headerHeight = 56;
-
   void _measureHeader() {
     final box = _headerKey.currentContext?.findRenderObject();
-    if (box is RenderBox && box.hasSize) _headerHeight = box.size.height.clamp(40.0, _maxHeaderHeight);
-  }
-
-  /// Header opacity: gone once ~60% of it has slid under the bar.
-  double _headerOpacity(double offset) => (1 - offset / (_headerHeight * 0.6)).clamp(0.0, 1.0);
-
-  /// Bar title: starts as the header is half gone, fully in 20dp later.
-  double _barTitle(double offset) {
-    if (!_hasHeader) return 1;
-    return ((offset - _headerHeight * 0.4) / 20).clamp(0.0, 1.0);
+    if (box is RenderBox && box.hasSize) {
+      _headerHeight = box.size.height;
+      // The spacer and toolbar end at the same y. Distances within the header
+      // are therefore scroll thresholds, independent of safe area and position.
+      final headline = _headlineKey.currentContext?.findRenderObject();
+      _headlineOffset = headline is RenderBox && headline.hasSize
+          ? headline.localToGlobal(Offset(0, headline.size.height), ancestor: box).dy
+          : _headerHeight;
+    }
+    _updateOffset();
   }
 
   @override
@@ -192,7 +213,12 @@ class _AppPageState extends State<AppPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Semantics(header: true, namesRoute: true, child: Text(widget.title, style: theme.textTheme.headlineLarge)),
+            Semantics(
+              key: _headlineKey,
+              header: true,
+              namesRoute: true,
+              child: Text(widget.title, style: theme.textTheme.headlineLarge),
+            ),
             if (widget.subtitle case final subtitle?) ...[
               const SizedBox(height: 4),
               DefaultTextStyle.merge(
@@ -218,24 +244,26 @@ class _AppPageState extends State<AppPage> {
                 SliverPadding(
                   padding: side,
                   sliver: SliverToBoxAdapter(
-                    child: ValueListenableBuilder<double>(
-                      valueListenable: _offset,
-                      // Pulled past the top (only the fluid tier's lists go there), the
-                      // headline swells a little with the pull. Faded out, its
-                      // animations (the engine's status ring) hold still.
-                      builder: (context, offset, child) => Opacity(
-                        opacity: _headerOpacity(offset),
+                    child: ValueListenableBuilder<({double opacity, double scale})>(
+                      valueListenable: _header,
+                      // In flat mode a partial hero scroll keeps the whole header; in
+                      // fluid mode its original fade and pull scale stay continuous.
+                      builder: (context, chrome, child) => Opacity(
+                        opacity: chrome.opacity,
                         alwaysIncludeSemantics: true,
                         child: TickerMode(
-                          enabled: _headerOpacity(offset) > 0,
+                          enabled: chrome.opacity > 0,
                           child: Transform.scale(
-                            scale: 1 + (-offset / 900).clamp(0.0, 0.1),
+                            scale: chrome.scale,
                             alignment: AlignmentDirectional.topStart,
                             child: child,
                           ),
                         ),
                       ),
-                      child: KeyedSubtree(key: _headerKey, child: header),
+                      child: KeyedSubtree(
+                        key: _headerKey,
+                        child: PageHeroTitleScope(titleKey: _headlineKey, child: header),
+                      ),
                     ),
                   ),
                 ),
@@ -250,10 +278,8 @@ class _AppPageState extends State<AppPage> {
             // The veil paints the page's own backdrop, so it spans the page.
             bottom: widget.solidBar && customBackdrop == null ? 0 : null,
             child: ValueListenableBuilder<double>(
-              valueListenable: _offset,
-              // Only once content is under the bar: at rest it would just
-              // tint the glow.
-              builder: (context, offset, child) => Opacity(opacity: (offset / 24).clamp(0.0, 1.0), child: child),
+              valueListenable: _veilOpacity,
+              builder: (context, opacity, child) => Opacity(opacity: opacity, child: child),
               child: customBackdrop != null
                   ? IgnorePointer(
                       child: SizedBox(
@@ -262,9 +288,8 @@ class _AppPageState extends State<AppPage> {
                         child: DecoratedBox(
                           decoration: BoxDecoration(
                             gradient: featherFade(
-                              color: DshSurfaces.of(context).backdropTop.withValues(
-                                alpha: theme.brightness == Brightness.dark ? 0.86 : 0.88,
-                              ),
+                              color: DshSurfaces.of(context).backdropTop
+                                  .withValues(alpha: theme.brightness == Brightness.dark ? 0.86 : 0.88),
                               height: top + 12,
                               solidUntil: top - 4,
                             ),
@@ -297,14 +322,11 @@ class _AppPageState extends State<AppPage> {
                         ),
                   ),
                   middle: ValueListenableBuilder<double>(
-                    valueListenable: _offset,
-                    builder: (context, offset, child) {
-                      final t = _barTitle(offset);
-                      return Opacity(
-                        opacity: t,
-                        child: Transform.translate(offset: Offset(0, 6 * (1 - t)), child: child),
-                      );
-                    },
+                    valueListenable: _barOpacity,
+                    builder: (context, opacity, child) => Opacity(
+                      opacity: opacity,
+                      child: Transform.translate(offset: Offset(0, 6 * (1 - opacity)), child: child),
+                    ),
                     child: Semantics(
                       header: !_hasHeader,
                       child: Text(
