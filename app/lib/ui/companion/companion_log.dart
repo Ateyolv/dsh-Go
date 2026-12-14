@@ -31,6 +31,7 @@ import '../chat/tool_view.dart';
 import '../chat/widgets/artifact_card.dart' show ArtifactCard;
 import '../chat/widgets/tool_images.dart' show ToolImages;
 import '../common/expand_reveal.dart';
+import '../common/decorative_shader_mask.dart';
 import '../common/pressable.dart';
 import '../theme/app_icons.dart';
 import '../theme/glass.dart';
@@ -721,7 +722,7 @@ class _CompanionLogState extends State<CompanionLog> {
     final rows = _rowsOf(entries, fold: fold, stamps: stamps);
     return NotificationListener<ScrollNotification>(
       onNotification: older && !narrowed ? _onScroll : null,
-      child: ShaderMask(
+      child: DecorativeShaderMask(
         blendMode: BlendMode.dstIn,
         shaderCallback: (rect) => const LinearGradient(
           begin: Alignment.topCenter,

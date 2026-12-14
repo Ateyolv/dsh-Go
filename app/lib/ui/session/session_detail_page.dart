@@ -32,6 +32,7 @@ import '../chat/widgets/activity_strip.dart' show TodoProgress;
 import '../chat/widgets/change_card.dart' show DiffCounts;
 import '../chat/widgets/live_clock.dart';
 import '../common/app_sheet.dart' show SheetIconButton, kSheetGutter;
+import '../common/decorative_shader_mask.dart';
 import '../common/empty_view.dart';
 import '../common/expand_reveal.dart';
 import '../common/feature_tile.dart';
@@ -543,7 +544,7 @@ class _FadeTop extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => ShaderMask(
+  Widget build(BuildContext context) => DecorativeShaderMask(
     blendMode: BlendMode.dstIn,
     shaderCallback: (rect) => LinearGradient(
       begin: Alignment.topCenter,

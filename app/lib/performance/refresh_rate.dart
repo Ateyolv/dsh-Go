@@ -61,7 +61,7 @@ class RefreshRateService {
   Duration _anchor = Duration.zero;
   DateTime _anchorAt = DateTime(0);
   Duration _heldAt = Duration.zero;
-  Duration _lastFrame = Duration.zero;
+  Duration? _lastFrame;
   Duration _renewedAt = Duration.zero;
   int _motionRun = 0;
 
@@ -91,16 +91,17 @@ class RefreshRateService {
     _mode = mode;
     _idle?.cancel();
     _idle = null;
-    if (mode != RefreshRateMode.auto) {
-      _active = false;
-      _motionRun = 0;
-    }
+    _motionRun = 0;
+    _lastFrame = null;
+    // Android keeps the activity flag across modes. Switch first so auto → max never drops the vote.
     _sendMode();
+    _release();
   }
 
   void _onFrame(Duration timeStamp) {
     if (_mode != RefreshRateMode.auto) return;
-    _motionRun = timeStamp - _lastFrame <= motionGap ? _motionRun + 1 : 0;
+    final previous = _lastFrame;
+    _motionRun = previous != null && timeStamp - previous <= motionGap ? _motionRun + 1 : 0;
     _lastFrame = timeStamp;
     if (_motionRun < motionFrames) return;
     _hold(timeStamp);
@@ -159,7 +160,7 @@ class RefreshRateService {
     _mode = RefreshRateMode.auto;
     _active = false;
     _started = false;
-    _lastFrame = Duration.zero;
+    _lastFrame = null;
     _renewedAt = Duration.zero;
     _motionRun = 0;
   }

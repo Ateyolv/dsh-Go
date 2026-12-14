@@ -1,4 +1,4 @@
-// The model sheet: channel filter, model cards, the capsule effort selector.
+// The model sheet: model cards, provider routes and the capsule effort selector.
 // Behaviour, geometry (insets, equal cards, one dismissal handle) and goldens
 // (light + dark). Regenerate with
 // `flutter test --update-goldens test/chat/model_sheet_test.dart`.
@@ -50,6 +50,36 @@ final multiCatalog = ModelCatalog(
 const _low = ReasoningEffort('low', 'Low', null);
 const _medium = ReasoningEffort('medium', 'Medium', null);
 const _max = ReasoningEffort('max', 'Max', null);
+
+const _routedCatalog = ModelCatalog(
+  defaultSelection: ModelSelection(provider: 'alpha', model: 'alpha-6.2', reasoningEffort: 'high'),
+  routableProviders: ['alpha', 'beta', 'plain', 'other'],
+  groups: [
+    ProviderGroup('alpha', 'Alpha', [
+      ModelInfo(provider: 'alpha', id: 'alpha-6.10', name: 'GPT-6.10', efforts: [_off, _high]),
+      ModelInfo(
+        provider: 'alpha',
+        id: 'alpha-6.2',
+        name: 'GPT-6.2',
+        efforts: [_off, _low, _high, _max],
+        defaultEffort: 'high',
+      ),
+    ]),
+    ProviderGroup('beta', 'Beta', [
+      ModelInfo(
+        provider: 'beta',
+        id: 'relay/gpt-6.2',
+        name: 'gpt_6.2',
+        efforts: [_off, _low, _medium],
+        defaultEffort: 'medium',
+      ),
+      ModelInfo(provider: 'beta', id: 'beta-6.10', name: 'GPT 6.10', efforts: [_off, _high]),
+    ]),
+    ProviderGroup('plain', 'Plain', [ModelInfo(provider: 'plain', id: 'plain-6.2', name: 'GPT 6.2')]),
+    ProviderGroup('other', 'Other', [ModelInfo(provider: 'other', id: 'other-model', name: 'Alpha Only')]),
+  ],
+  failures: [],
+);
 
 /// DeepSeek + a custom provider whose models think but name no default
 /// effort (what the pi-ai adapter lists for a hand-declared model).
@@ -133,7 +163,13 @@ Future<ChatHarness> _openSheet(
 
 /// Opens the sheet from a bare page, so a large-text test measures the sheet
 /// itself rather than the chat shell behind it.
-Future<void> _openSheetAlone(WidgetTester tester, ModelCatalog catalog, {double textScale = 1}) async {
+Future<void> _openSheetAlone(
+  WidgetTester tester,
+  ModelCatalog catalog, {
+  double textScale = 1,
+  bool confirmSelection = false,
+  ValueChanged<ModelSelection>? onSelected,
+}) async {
   usePhoneView(tester);
   tester.platformDispatcher.textScaleFactorTestValue = textScale;
   addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
@@ -144,7 +180,12 @@ Future<void> _openSheetAlone(WidgetTester tester, ModelCatalog catalog, {double 
         builder: (context) => Scaffold(
           body: Center(
             child: TextButton(
-              onPressed: () => showModelSheet(context, current: catalog.defaultSelection, onSelected: (_) {}),
+              onPressed: () => showModelSheet(
+                context,
+                current: catalog.defaultSelection,
+                confirmSelection: confirmSelection,
+                onSelected: onSelected ?? (_) {},
+              ),
               child: const Text('打开模型'),
             ),
           ),
@@ -221,21 +262,26 @@ void main() {
   });
 
   group('behaviour', () {
-    testWidgets('one channel: a label, no filter; cards and efforts', (tester) async {
+    testWidgets('one provider: model cards, a selected provider and then efforts', (tester) async {
       await _openSheet(tester, _harness(testCatalog));
       expect(find.text('选择模型'), findsOneWidget);
+      expect(find.text('服务商'), findsOneWidget);
       expect(find.text('DeepSeek'), findsOneWidget);
       expect(find.text('V4 Pro'), findsOneWidget);
       expect(find.text('V41 Flash'), findsOneWidget);
       expect(find.text('思考深度'), findsOneWidget);
-      // Only the effort selector is a segmented pill.
-      expect(find.byType(SegmentedPill<String>), findsOneWidget);
+      expect(find.byType(SegmentedPill<String>), findsOneWidget, reason: 'only efforts have multiple options');
+      expect(
+        tester.getRect(find.byKey(const ValueKey('model-list'))).bottom,
+        lessThan(tester.getRect(find.text('服务商')).top),
+      );
+      expect(tester.getRect(find.text('DeepSeek')).bottom, lessThan(tester.getRect(find.text('思考深度')).top));
       for (final label in ['不思考', '低', '高', '最高']) {
         expect(find.text(label), findsOneWidget);
       }
     });
 
-    testWidgets('the filter opens on the current channel and only filters', (tester) async {
+    testWidgets('all models are visible and providers follow the selected model, not a filter', (tester) async {
       final harness = await _openSheet(
         tester,
         _harness(
@@ -243,17 +289,12 @@ void main() {
           model: const ModelSelection(provider: 'openrouter', model: 'z-ai/glm-4.6', reasoningEffort: 'off'),
         ),
       );
-      expect(find.byType(SegmentedPill<String>), findsNWidgets(2));
-      expect(find.text('GLM 4.6'), findsOneWidget);
-      expect(find.text('V4 Pro'), findsNothing);
-
-      await tester.tap(find.text('DeepSeek'));
-      await pumpFrames(tester, 4);
-      expect(find.text('V4 Pro'), findsOneWidget);
-      expect(find.text('GLM 4.6'), findsNothing);
-      expect(harness.controllers['s1']!.models, isEmpty, reason: 'filter');
-      // The selected model's efforts stay on screen while browsing.
-      expect(find.text('思考深度'), findsOneWidget);
+      for (final name in ['GLM 4.6', 'Kimi K2', 'Qwen3 Coder', 'V4 Pro', 'V41 Flash']) {
+        expect(find.text(name), findsOneWidget);
+      }
+      expect(find.text('OpenRouter'), findsOneWidget);
+      expect(find.text('DeepSeek'), findsNothing, reason: 'not a provider for the selected GLM');
+      expect(harness.controllers['s1']!.models, isEmpty, reason: 'opening does not pick a route');
 
       await tester.tap(find.text('V41 Flash'));
       await pumpFrames(tester, 4);
@@ -261,21 +302,22 @@ void main() {
       expect(picked.provider, 'deepseek-official');
       expect(picked.model, 'deepseek-flash');
       expect(picked.reasoningEffort, 'off', reason: 'supported: kept');
+      expect(find.text('DeepSeek'), findsOneWidget);
+      expect(find.text('OpenRouter'), findsNothing);
+      expect(find.text('GLM 4.6'), findsOneWidget, reason: 'model cards are never provider-filtered');
       expect(find.text('选择模型'), findsOneWidget, reason: 'stays open');
     });
 
     testWidgets('a model without efforts folds the effort selector away', (tester) async {
       final harness = await _openSheet(tester, _harness(multiCatalog));
-      await tester.tap(find.text('OpenRouter'));
-      await pumpFrames(tester, 4);
       await tester.tap(find.text('Kimi K2'));
       await pumpFrames(tester, 6);
       final picked = _picked(tester, harness)!;
+      expect(picked.provider, 'openrouter');
       expect(picked.model, 'moonshotai/kimi-k2');
       expect(picked.reasoningEffort, isNull);
       expect(find.text('思考深度'), findsNothing);
 
-      // Back to a model with efforts: its default comes in.
       await tester.tap(find.text('GLM 4.6'));
       await pumpFrames(tester, 6);
       expect(find.text('思考深度'), findsOneWidget);
@@ -290,16 +332,166 @@ void main() {
           model: const ModelSelection(provider: 'deepseek-official', model: 'deepseek-v4-pro', reasoningEffort: 'max'),
         ),
       );
-      await tester.tap(find.text('My Gateway'));
-      await pumpFrames(tester, 4);
       await tester.tap(find.text('Qwen3 Coder'));
       await pumpFrames(tester, 6);
+      expect(_picked(tester, harness)!.provider, 'custom-mygw');
       expect(_picked(tester, harness)!.reasoningEffort, 'medium', reason: 'not 不思考');
       expect(tester.widget<SegmentedPill<String>>(find.byType(SegmentedPill<String>).last).selected, 'medium');
 
       await tester.tap(find.text('GLM 4.6'));
       await pumpFrames(tester, 6);
       expect(_picked(tester, harness)!.reasoningEffort, 'high', reason: 'no 中: the lowest that thinks');
+    });
+
+    testWidgets('cross-provider duplicates appear once in case-insensitive natural model order', (tester) async {
+      await _openSheet(tester, _harness(_routedCatalog));
+      expect(find.text('GPT 6.2'), findsOneWidget);
+      expect(find.text('GPT 6.10'), findsOneWidget);
+      final names = tester
+          .widgetList<Text>(find.descendant(of: find.byKey(const ValueKey('model-list')), matching: find.byType(Text)))
+          .map((text) => text.data)
+          .where((name) => ['Alpha Only', 'GPT 6.2', 'GPT 6.10'].contains(name));
+      expect(names, ['Alpha Only', 'GPT 6.2', 'GPT 6.10']);
+      final providers = tester.widget<SegmentedPill<String>>(find.byType(SegmentedPill<String>).first);
+      expect(providers.segments.map((segment) => segment.value), ['alpha', 'beta', 'plain']);
+      expect(providers.selected, 'alpha');
+      expect(find.text('Other'), findsNothing, reason: 'only this model\'s providers are offered');
+    });
+
+    testWidgets('picking another model keeps the current provider if it offers that model', (tester) async {
+      final harness = await _openSheet(
+        tester,
+        _harness(
+          _routedCatalog,
+          model: const ModelSelection(provider: 'beta', model: 'relay/gpt-6.2', reasoningEffort: 'off'),
+        ),
+      );
+      await tester.tap(find.text('GPT 6.10'));
+      await pumpFrames(tester, 6);
+      final picked = _picked(tester, harness)!;
+      expect(picked.provider, 'beta');
+      expect(picked.model, 'beta-6.10', reason: 'not the display representative\'s alpha route');
+      expect(picked.reasoningEffort, 'off');
+      final providers = tester.widget<SegmentedPill<String>>(find.byType(SegmentedPill<String>).first);
+      expect(providers.segments.map((segment) => segment.value), ['alpha', 'beta']);
+      expect(providers.selected, 'beta');
+      expect(find.text('Plain'), findsNothing);
+    });
+
+    testWidgets('provider switches use original routes and route-specific efforts', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final harness = await _openSheet(tester, _harness(_routedCatalog));
+      await tester.tap(find.text('Beta'));
+      await pumpFrames(tester, 6);
+      var picked = _picked(tester, harness)!;
+      expect(picked.provider, 'beta');
+      expect(picked.model, 'relay/gpt-6.2');
+      expect(picked.reasoningEffort, 'medium', reason: 'high is unsupported: use the target route default');
+      final efforts = tester.widget<SegmentedPill<String>>(find.byType(SegmentedPill<String>).last);
+      expect(efforts.segments.map((segment) => segment.value), ['off', 'low', 'medium']);
+      expect(efforts.selected, 'medium');
+      expect(find.text('最高'), findsNothing, reason: 'not the union of the model\'s provider effort lists');
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('GPT 6.2')),
+        isSemantics(isButton: true, isSelected: true, hasTapAction: true),
+      );
+
+      await tester.tap(find.text('Plain'));
+      await pumpFrames(tester, 6);
+      picked = _picked(tester, harness)!;
+      expect(picked.provider, 'plain');
+      expect(picked.model, 'plain-6.2');
+      expect(picked.reasoningEffort, isNull);
+      expect(find.text('思考深度'), findsNothing);
+
+      await tester.tap(find.text('Alpha'));
+      await pumpFrames(tester, 6);
+      picked = _picked(tester, harness)!;
+      expect(picked.provider, 'alpha');
+      expect(picked.model, 'alpha-6.2');
+      expect(picked.reasoningEffort, 'high', reason: 'thinking resumes from this route\'s default');
+      expect(find.text('GPT 6.2'), findsOneWidget);
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('GPT 6.2')),
+        isSemantics(isButton: true, isSelected: true, hasTapAction: true),
+      );
+      semantics.dispose();
+    });
+
+    testWidgets('switching providers preserves an effort supported by the target route', (tester) async {
+      final harness = await _openSheet(
+        tester,
+        _harness(
+          _routedCatalog,
+          model: const ModelSelection(provider: 'alpha', model: 'alpha-6.2', reasoningEffort: 'low'),
+        ),
+      );
+      await tester.tap(find.text('Beta'));
+      await pumpFrames(tester, 6);
+      expect(_picked(tester, harness)!.reasoningEffort, 'low');
+    });
+
+    testWidgets('a provider callback from the previous model cannot restore that model', (tester) async {
+      final harness = await _openSheet(tester, _harness(_routedCatalog, model: _routedCatalog.defaultSelection));
+      final oldProviderPick = tester.widget<SegmentedPill<String>>(find.byType(SegmentedPill<String>).first).onChanged!;
+      await tester.tap(find.text('GPT 6.10'));
+      await pumpFrames(tester, 6);
+      final current = _picked(tester, harness)!;
+      expect(current.provider, 'alpha');
+      expect(current.model, 'alpha-6.10');
+      final calls = harness.controllers['s1']!.models.length;
+      oldProviderPick('beta');
+      await pumpFrames(tester, 6);
+      expect(_picked(tester, harness)!.toJson(), current.toJson());
+      expect(harness.controllers['s1']!.models, hasLength(calls), reason: 'the retired provider callback is ignored');
+    });
+
+    testWidgets('a quick provider pick cancels the previous effort dismissal timer', (tester) async {
+      final harness = await _openSheet(tester, _harness(_routedCatalog));
+      await tester.tap(find.text('最高'));
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(_picked(tester, harness)!.reasoningEffort, 'max');
+      await tester.tap(find.text('Beta'));
+      await tester.pump(const Duration(milliseconds: 700));
+      await pumpFrames(tester, 4);
+      expect(find.byType(BottomSheet), findsOneWidget);
+      expect(_picked(tester, harness)!.provider, 'beta');
+      expect(_picked(tester, harness)!.reasoningEffort, 'medium');
+    });
+
+    testWidgets('confirmation keeps model, provider and effort changes local until Save', (tester) async {
+      final picked = <ModelSelection>[];
+      await _openSheetAlone(tester, _routedCatalog, confirmSelection: true, onSelected: picked.add);
+      await tester.tap(find.text('GPT 6.10'));
+      await pumpFrames(tester, 4);
+      await tester.tap(find.text('Beta'));
+      await pumpFrames(tester, 4);
+      await tester.tap(find.text('不思考'));
+      await pumpFrames(tester, 8);
+      expect(picked, isEmpty);
+      expect(find.byType(BottomSheet), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, '保存'));
+      await pumpFrames(tester, 6);
+      expect(picked, hasLength(1));
+      expect(picked.single.provider, 'beta');
+      expect(picked.single.model, 'beta-6.10');
+      expect(picked.single.reasoningEffort, 'off');
+      expect(find.byType(BottomSheet), findsNothing);
+    });
+
+    testWidgets('cancelling confirmation discards the model, provider and effort draft', (tester) async {
+      final picked = <ModelSelection>[];
+      await _openSheetAlone(tester, _routedCatalog, confirmSelection: true, onSelected: picked.add);
+      await tester.tap(find.text('GPT 6.10'));
+      await pumpFrames(tester, 4);
+      await tester.tap(find.text('Beta'));
+      await pumpFrames(tester, 4);
+      await tester.tap(find.text('不思考'));
+      await pumpFrames(tester, 8);
+      await tester.binding.handlePopRoute();
+      await pumpFrames(tester, 6);
+      expect(picked, isEmpty);
+      expect(find.byType(BottomSheet), findsNothing);
     });
 
     testWidgets('an effort applies at once, then the sheet closes', (tester) async {
@@ -328,13 +520,53 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets('crowded channels scroll sideways instead of squeezing', (tester) async {
-      await _openSheet(tester, _harness(crowdedCatalog));
-      expect(find.byType(SegmentedPill<String>), findsOneWidget);
-      expect(find.byType(ListView), findsOneWidget);
-      await tester.tap(find.text('OpenRouter'));
+    testWidgets('crowded providers share one model card and scroll sideways', (tester) async {
+      final harness = await _openSheet(tester, _harness(crowdedCatalog));
+      final model = find.descendant(of: find.byKey(const ValueKey('model-list')), matching: find.text('V4 Pro'));
+      expect(model, findsOneWidget, reason: 'the same model on four providers is one card');
+      expect(find.byType(SegmentedPill<String>), findsOneWidget, reason: 'the effort selector');
+      final providers = find.byWidgetPredicate(
+        (widget) => widget is ListView && widget.scrollDirection == Axis.horizontal,
+      );
+      expect(providers, findsOneWidget);
+      expect(find.text('OpenRouter'), findsNothing, reason: 'OpenRouter does not offer the selected model');
+      await tester.drag(providers, const Offset(-300, 0));
       await pumpFrames(tester, 4);
-      expect(find.text('Kimi K2'), findsOneWidget);
+      await tester.tap(find.text('阿里云百炼'));
+      await pumpFrames(tester, 6);
+      expect(_picked(tester, harness)!.provider, 'aliyun');
+      expect(_picked(tester, harness)!.model, 'aliyun-ds');
+      expect(_picked(tester, harness)!.reasoningEffort, isNull);
+      expect(model, findsOneWidget);
+      expect(find.text('Kimi K2'), findsOneWidget, reason: 'model cards remain global');
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the bounded model list scrolls without moving providers and efforts', (tester) async {
+      final catalog = ModelCatalog(
+        defaultSelection: const ModelSelection(provider: 'p', model: 'model-0', reasoningEffort: 'high'),
+        routableProviders: const ['p'],
+        groups: [
+          ProviderGroup('p', 'Provider', [
+            for (var i = 0; i < 40; i++)
+              ModelInfo(provider: 'p', id: 'model-$i', name: 'Model $i', efforts: const [_off, _high]),
+          ]),
+        ],
+        failures: const [],
+      );
+      await _openSheetAlone(tester, catalog);
+      final list = find.byKey(const ValueKey('model-list'));
+      final scroll = tester.state<ScrollableState>(find.descendant(of: list, matching: find.byType(Scrollable)).first);
+      final providers = tester.getRect(find.text('服务商'));
+      final efforts = tester.getRect(find.text('思考深度'));
+      final height = tester.view.physicalSize.height / tester.view.devicePixelRatio;
+      expect(tester.getRect(list).height, lessThanOrEqualTo(height * 0.4 + 0.5));
+      final before = scroll.position.pixels;
+      await tester.drag(list, const Offset(0, -250));
+      await pumpFrames(tester, 6);
+      expect(scroll.position.pixels, greaterThan(before));
+      expect(tester.getRect(find.text('服务商')), providers);
+      expect(tester.getRect(find.text('思考深度')), efforts);
       expect(tester.takeException(), isNull);
     });
 
@@ -388,16 +620,16 @@ void main() {
           expect(tester.widget<Text>(text).maxLines, 2);
           expect(tester.renderObject<RenderParagraph>(text).didExceedMaxLines, isFalse, reason: '$name fits whole');
         }
+        final mini = tester.getRect(_card('GPT 5.6 Mini'));
         final terra = tester.getRect(_card('GPT 5.6 Terra'));
-        final astra = tester.getRect(_card('GPT 6 Astra'));
-        expect(terra.width, moreOrLessEquals(astra.width, epsilon: 0.5));
+        expect(mini.width, moreOrLessEquals(terra.width, epsilon: 0.5));
         expect(
-          terra.height,
-          moreOrLessEquals(astra.height, epsilon: 0.5),
-          reason: 'the row is as tall as its taller name',
+          mini.height,
+          moreOrLessEquals(terra.height, epsilon: 0.5),
+          reason: 'the sorted row is as tall as its taller name',
         );
-        expect(terra.top, moreOrLessEquals(astra.top, epsilon: 0.5));
-        expect(astra.left - terra.right, moreOrLessEquals(12, epsilon: 0.5));
+        expect(mini.top, moreOrLessEquals(terra.top, epsilon: 0.5));
+        expect(terra.left - mini.right, moreOrLessEquals(12, epsilon: 0.5));
         expect(tester.takeException(), isNull);
       });
     }
@@ -439,7 +671,7 @@ void main() {
       testWidgets('20 in from both sides, equal cards (text ×$scale)', (tester) async {
         tester.platformDispatcher.textScaleFactorTestValue = scale;
         addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-        await _openSheet(tester, _harness(multiCatalog));
+        await _openSheet(tester, _harness(testCatalog));
         final width = tester.view.physicalSize.width / tester.view.devicePixelRatio;
 
         final pro = tester.getRect(_card('V4 Pro'));
@@ -451,7 +683,13 @@ void main() {
         expect(pro.top, moreOrLessEquals(flash.top, epsilon: 0.5));
         expect(flash.left - pro.right, moreOrLessEquals(12, epsilon: 0.5));
 
-        // Filter and effort pill span exactly the cards' width.
+        expect(
+          tester.getRect(find.byKey(const ValueKey('model-list'))).bottom,
+          lessThan(tester.getRect(find.text('服务商')).top),
+        );
+        expect(tester.getRect(find.text('DeepSeek')).bottom, lessThan(tester.getRect(find.text('思考深度')).top));
+
+        // The effort pill spans exactly the cards' width.
         final pills = find.byType(SegmentedPill<String>);
         for (var i = 0; i < pills.evaluate().length; i++) {
           final pill = tester.getRect(pills.at(i));

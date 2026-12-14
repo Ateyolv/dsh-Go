@@ -13,6 +13,7 @@ import '../../l10n/l10n.dart';
 import '../../pets/pet_signals.dart';
 import '../../pets/pet_state.dart';
 import '../../state/companion_appearance_state.dart';
+import '../common/decorative_shader_mask.dart';
 import '../common/fade_in.dart';
 import '../common/pressable.dart';
 import '../common/text_scramble.dart';
@@ -546,7 +547,7 @@ class CompanionSpeech extends StatelessWidget {
                   ),
                 ConstrainedBox(
                   constraints: BoxConstraints(maxHeight: maxHeight),
-                  child: ShaderMask(
+                  child: DecorativeShaderMask(
                     blendMode: BlendMode.dstIn,
                     shaderCallback: (rect) => const LinearGradient(
                       begin: Alignment.topCenter,
