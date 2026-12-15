@@ -24,7 +24,6 @@ import 'package:dsh_app/state/subscriptions_state.dart';
 import 'package:dsh_app/state/workspaces_state.dart';
 import 'package:dsh_app/ui/account/account_page.dart';
 import 'package:dsh_app/ui/chat/model_sheet.dart';
-import 'package:dsh_app/ui/common/segmented_pill.dart';
 import 'package:dsh_app/ui/plugins/plugins_screen.dart';
 import 'package:dsh_app/ui/providers/providers_page.dart';
 import 'package:dsh_app/ui/shell/sessions_drawer.dart';
@@ -362,9 +361,8 @@ void main() {
       if (kind == 'models') {
         await tester.tap(find.text('A P Model 0'));
         expect(clicked, 0);
-        await tester.tap(find.text('Secondary'));
-        await tester.pump(const Duration(milliseconds: 200));
-        expect(tester.widget<SegmentedPill<String>>(find.byType(SegmentedPill<String>).first).selected, 'q');
+        expect(find.text('A Q Model 0'), findsOneWidget, reason: 'all cached providers remain browsable');
+        expect(find.text('Secondary'), findsNothing, reason: 'provider selection follows an explicit model choice');
       } else if (kind == 'plugins') {
         await tester.tap(find.byTooltip(appL10n.pluginsRefresh));
         await tester.pump();
