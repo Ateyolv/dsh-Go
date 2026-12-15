@@ -1,0 +1,95 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The existing launch overlay owns the system handover, reduced motion, skip,
+// custom media and the clock. Only its default drawing changes for Orbit.
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+
+import '../../launch/custom_launch.dart';
+import '../../state/app_info.dart';
+import '../shell/brand_glyph.g.dart';
+import '../theme/theme.dart';
+
+enum WhaleColours {
+  light(LaunchColors.ink),
+  dark(LaunchColors.paper);
+
+  const WhaleColours(this.ink);
+  final Color ink;
+}
+
+class WhaleScene {
+  WhaleScene({required this.dark, this.icon, TextStyle? text}) {
+    title = TextPainter(
+      text: TextSpan(
+        text: AppInfo.name,
+        style: (text ?? const TextStyle()).merge(AppType.wordmark(size: 21, color: colours.ink)),
+      ),
+      textDirection: TextDirection.ltr,
+      textScaler: TextScaler.noScaling,
+    )..layout();
+    body.shader = dark ? BrandGlyph.tailDark : BrandGlyph.tailLight;
+    foot.shader = dark ? BrandGlyph.finDark : BrandGlyph.finLight;
+    orbit.shader = dark ? BrandGlyph.bellyDark : BrandGlyph.bellyLight;
+    star.shader = dark ? BrandGlyph.bubbleDark : BrandGlyph.bubbleLight;
+  }
+
+  final ui.Image? icon;
+  final bool dark;
+  WhaleColours get colours => dark ? WhaleColours.dark : WhaleColours.light;
+  late final TextPainter title;
+  final body = Paint(), foot = Paint(), orbit = Paint(), star = Paint();
+  final plate = Paint()..filterQuality = FilterQuality.medium;
+
+  void dispose() => title.dispose();
+}
+
+class WhalePainter extends CustomPainter {
+  WhalePainter({required this.scene, required this.cover, required this.progress}) : super(repaint: progress);
+
+  final WhaleScene scene;
+  final Rect cover;
+  final Animation<double> progress;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final t = progress.value;
+    final enter = AppMotion.enter.transform((t / 0.16).clamp(0.0, 1.0));
+    final scale = math.min(cover.width / 160, math.min(size.width / 235, size.height / 230));
+    final icon = scene.icon;
+    if (icon != null && enter < 1) {
+      scene.plate.color = scene.colours.ink.withValues(alpha: 1 - enter);
+      canvas.drawImageRect(icon, Rect.fromLTWH(0, 0, icon.width.toDouble(), icon.height.toDouble()), cover, scene.plate);
+    }
+    if (t == 0 && icon != null) return;
+    canvas
+      ..save()
+      ..translate(cover.center.dx, cover.center.dy)
+      ..scale(scale)
+      ..save()
+      ..translate(0, -20 * enter)
+      ..scale(1.7 * (0.95 + 0.05 * enter))
+      ..translate(-54, -54)
+      ..drawPath(BrandGlyph.body, scene.body)
+      ..drawPath(BrandGlyph.fin, scene.foot)
+      ..drawPath(BrandGlyph.belly, scene.orbit);
+    final angle = 2 * math.pi * AppMotion.std.transform(((t - 0.12) / 0.68).clamp(0.0, 1.0));
+    canvas
+      ..translate(54, 54)
+      ..rotate(angle)
+      ..translate(-54, -54)
+      ..drawPath(BrandGlyph.bubble, scene.star)
+      ..restore();
+    if (t > 0.1) {
+      final rise = AppMotion.enter.transform(((t - 0.1) / 0.12).clamp(0.0, 1.0));
+      final title = scene.title;
+      canvas.clipRect(Rect.fromLTWH(-title.width / 2 - 2, 33, title.width + 4, title.height + 4));
+      title.paint(canvas, Offset(-title.width / 2, 34 + title.height * (1 - rise)));
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(WhalePainter old) => old.scene != scene || old.cover != cover || old.progress != progress;
+}
