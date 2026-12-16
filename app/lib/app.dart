@@ -257,6 +257,7 @@ class _DshAppState extends ConsumerState<DshApp> with WidgetsBindingObserver {
     final performance = ref.watch(
       performanceDefaultsProvider.select(
         (p) => (
+          lightweight: p.lightweight,
           blur: p.blur,
           reduceMotion: p.reduceMotion,
           fluidMotion: p.fluidMotion,
@@ -318,6 +319,7 @@ class _DshAppState extends ConsumerState<DshApp> with WidgetsBindingObserver {
           data: media.copyWith(disableAnimations: media.disableAnimations || performance.reduceMotion),
           child: AppMotionScope(
             fluid: fluid,
+            flatRendering: performance.lightweight && !performance.blur && performance.reduceMotion,
             progressiveBlur: performance.progressiveBlur && !reduced,
             textShimmer: performance.textShimmer && !reduced,
             textScramble: performance.textScramble && !reduced,

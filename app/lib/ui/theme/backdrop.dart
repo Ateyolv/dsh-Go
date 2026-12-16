@@ -87,6 +87,7 @@ class _AppBackdropState extends State<AppBackdrop> {
   Widget build(BuildContext context) {
     final s = DshSurfaces.of(context);
     final picture = widget.picture;
+    final flatColor = picture == null ? _flatBackdropColor(context, s) : null;
     var pack = _PackLook.of(context);
     // The wallpaper comes first: the pack's picture isn't even decoded under it.
     final key = picture == null ? pack?.key : null;
@@ -99,6 +100,7 @@ class _AppBackdropState extends State<AppBackdrop> {
     return _BackdropScope(
       picture: picture,
       pack: pack,
+      solidColor: flatColor,
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -106,15 +108,17 @@ class _AppBackdropState extends State<AppBackdrop> {
             child: IgnorePointer(
               child: RepaintBoundary(
                 child: CustomPaint(
-                  painter: _BackdropPainter(
-                    top: s.backdropTop,
-                    bottom: s.backdropBottom,
-                    glowPrimary: widget.glow ? s.glowPrimary : null,
-                    glowSecondary: widget.glow ? s.glowSecondary : null,
-                    picture: picture,
-                    pack: pack,
-                    pixelRatio: MediaQuery.maybeDevicePixelRatioOf(context) ?? 1.0,
-                  ),
+                  painter: flatColor == null
+                      ? _BackdropPainter(
+                          top: s.backdropTop,
+                          bottom: s.backdropBottom,
+                          glowPrimary: widget.glow ? s.glowPrimary : null,
+                          glowSecondary: widget.glow ? s.glowSecondary : null,
+                          picture: picture,
+                          pack: pack,
+                          pixelRatio: MediaQuery.maybeDevicePixelRatioOf(context) ?? 1.0,
+                        )
+                      : _SolidBackdropPainter(flatColor),
                 ),
               ),
             ),
@@ -935,17 +939,37 @@ abstract final class _PatternTiles {
   }
 }
 
+// A palette-only pack can have no _PackLook and still own the background colors.
+Color? _flatBackdropColor(BuildContext context, DshSurfaces surfaces) =>
+    AppMotion.flatRendering(context) && !surfaces.hasWallpaper && DshThemeStyle.of(context).pack == null
+    ? Theme.of(context).colorScheme.surface
+    : null;
+
 /// What the nearest [AppBackdrop] paints, for the [BackdropVeil]s over it.
 class _BackdropScope extends InheritedWidget {
-  const _BackdropScope({required this.picture, required this.pack, required super.child});
+  const _BackdropScope({required this.picture, required this.pack, required this.solidColor, required super.child});
 
   final BackdropPicture? picture;
   final _PackLook? pack;
+  final Color? solidColor;
 
   static _BackdropScope? of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<_BackdropScope>();
 
   @override
-  bool updateShouldNotify(_BackdropScope old) => old.picture != picture || old.pack != pack;
+  bool updateShouldNotify(_BackdropScope old) =>
+      old.picture != picture || old.pack != pack || old.solidColor != solidColor;
+}
+
+class _SolidBackdropPainter extends CustomPainter {
+  const _SolidBackdropPainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) => canvas.drawRect(Offset.zero & size, Paint()..color = color);
+
+  @override
+  bool shouldRepaint(_SolidBackdropPainter old) => old.color != color;
 }
 
 /// [AppBackdrop] 的一角:同一张背景,只画底部 [solidHeight] + [feather] 这一条,
@@ -1017,6 +1041,7 @@ class BackdropVeil extends StatelessWidget {
     final s = DshSurfaces.of(context);
     final frame = BackdropFrame.maybeOf(context);
     final scope = _BackdropScope.of(context);
+    final flatColor = scope == null ? _flatBackdropColor(context, s) : scope.solidColor;
     final area = frame?.area ?? MediaQuery.sizeOf(context);
     final origin = frame?.origin ?? Offset.zero;
     final pixelRatio = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1.0;
@@ -1027,6 +1052,7 @@ class BackdropVeil extends StatelessWidget {
         solidHeight: solidHeight,
         feather: featherSignal,
         fromTop: fromTop,
+        solidColor: flatColor,
         backdrop: _BackdropPainter(
           top: s.backdropTop,
           bottom: s.backdropBottom,
@@ -1312,8 +1338,13 @@ class _FixedHeight implements ValueListenable<double> {
 
 /// [BackdropVeil] 的一条:底部实心,往上缓缓淡出(顶部版反过来)。
 class _VeilPainter extends CustomPainter {
-  _VeilPainter({required this.solidHeight, required this.feather, required this.backdrop, this.fromTop = false})
-    : super(repaint: _repaintOf(solidHeight, feather, backdrop.signals));
+  _VeilPainter({
+    required this.solidHeight,
+    required this.feather,
+    required this.backdrop,
+    this.solidColor,
+    this.fromTop = false,
+  }) : super(repaint: _repaintOf(solidHeight, feather, backdrop.signals));
 
   static Listenable _repaintOf(ValueListenable<double> solidHeight, ValueListenable<double> feather, Listenable? bg) {
     final dynamicFeather = feather is! _FixedHeight;
@@ -1324,6 +1355,7 @@ class _VeilPainter extends CustomPainter {
   final ValueListenable<double> solidHeight;
   final ValueListenable<double> feather;
   final _BackdropPainter backdrop;
+  final Color? solidColor;
   final bool fromTop;
 
   /// Transparent cushion beyond the feathered edge so Impeller's rounded-out
@@ -1332,12 +1364,55 @@ class _VeilPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    final solid = solidColor;
     final f = feather.value;
     final band = (solidHeight.value + f).clamp(0.0, size.height);
     if (band <= 0) return;
     final rect = fromTop
         ? Rect.fromLTWH(0, 0, size.width, band)
         : Rect.fromLTWH(0, size.height - band, size.width, band);
+    if (solid != null) {
+      if (f <= 0) {
+        canvas.drawRect(rect, Paint()..color = solid);
+        return;
+      }
+      final fade = (f / band).clamp(0.0, 1.0);
+      final colors = <Color>[];
+      final stops = <double>[];
+      if (fromTop) {
+        stops.add(0);
+        colors.add(solid);
+      }
+      final samples = f > 16 ? 16 : 8;
+      for (var i = 0; i <= samples; i++) {
+        final t = i / samples;
+        stops.add(fromTop ? 1 - fade + fade * t : fade * t);
+        final alpha = Curves.easeInOutCubic.transform(t);
+        colors.add(solid.withValues(alpha: solid.a * (fromTop ? 1 - alpha : alpha)));
+      }
+      if (!fromTop) {
+        stops.add(1);
+        colors.add(solid);
+      }
+      canvas.drawRect(
+        rect,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: colors,
+            stops: stops,
+          ).createShader(rect),
+      );
+      return;
+    }
+    if (f <= 0) {
+      canvas.save();
+      canvas.clipRect(rect);
+      backdrop.paintRegion(canvas, size, rect);
+      canvas.restore();
+      return;
+    }
     final fade = (f / band).clamp(0.0, 1.0);
     // Eased ramp: a linear one reads as a crease at both ends.
     final samples = f > 16 ? 16 : 8;
@@ -1359,7 +1434,6 @@ class _VeilPainter extends CustomPainter {
     }
 
     canvas.saveLayer(rect, Paint());
-    if (f <= 0) canvas.clipRect(rect);
     // Paint only the veil band of the backdrop so live animated blurs filter the strip, not the whole screen.
     backdrop.paintRegion(canvas, size, rect);
     // Cover the entire subpass (including any rounded-out fractional edge) with
@@ -1382,6 +1456,7 @@ class _VeilPainter extends CustomPainter {
   @override
   bool shouldRepaint(_VeilPainter old) =>
       old.solidHeight != solidHeight ||
+      old.solidColor != solidColor ||
       old.feather != feather ||
       old.fromTop != fromTop ||
       backdrop.shouldRepaint(old.backdrop);

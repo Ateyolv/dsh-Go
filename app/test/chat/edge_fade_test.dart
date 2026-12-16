@@ -2,6 +2,7 @@ import 'package:dsh_app/ui/chat/render/code_block.dart';
 import 'package:dsh_app/ui/chat/render/diff_view.dart';
 import 'package:dsh_app/ui/chat/render/markdown_body.dart';
 import 'package:dsh_app/ui/common/edge_fade.dart';
+import 'package:dsh_app/ui/theme/motion.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -58,6 +59,30 @@ void main() {
       expect(notifications, greaterThan(0));
     });
   }
+  testWidgets('lightweight static rendering keeps the scroll tree and skips its mask', (tester) async {
+    Widget page(bool flat) => testApp(
+      AppMotionScope(
+        fluid: false,
+        flatRendering: flat,
+        child: Scaffold(body: SizedBox(width: 300, child: examples['code'])),
+      ),
+    );
+    await tester.pumpWidget(page(true));
+    await tester.pump();
+    final fade = find.byType(HorizontalEdgeFade);
+    final scrollable = find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.right);
+    final render = tester.renderObject<RenderHorizontalEdgeFade>(fade);
+    final position = tester.state<ScrollableState>(scrollable).position;
+    expect(position.maxScrollExtent, greaterThan(0));
+    expect(render.alwaysNeedsCompositing, isFalse);
+    position.jumpTo(position.maxScrollExtent);
+    await tester.pump();
+    expect(render.alwaysNeedsCompositing, isFalse);
+    await tester.pumpWidget(page(false));
+    expect(tester.state<ScrollableState>(scrollable).position, same(position));
+    expect(position.pixels, position.maxScrollExtent);
+    expect((render.start, render.end), (1, 0));
+  });
   testWidgets('content that fits draws without a mask layer', (tester) async {
     await tester.pumpWidget(
       testApp(

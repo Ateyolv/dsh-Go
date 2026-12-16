@@ -1,8 +1,7 @@
 // SPDX-FileCopyrightText: 2026 CikeSeven
 // SPDX-License-Identifier: MIT
 // See THIRD_PARTY_NOTICES.md.
-// Local changes: a glass bottom sheet fed by `session/modelCatalog`, with a
-// channel filter, model cards and a capsule effort selector.
+// Local changes: model-first choices, provider routing and a capsule effort selector.
 
 import 'dart:async';
 import 'dart:math' as math;
@@ -31,24 +30,9 @@ import '../providers/providers_page.dart';
 import '../theme/app_icons.dart';
 import '../theme/theme.dart';
 import 'composer.dart';
+import 'model_picker_entries.dart';
 
-/// 模型名的短写:去掉重复的厂商路径(`deepseek/deepseek-…`)和 "DeepSeek-" 前缀,连字符换空格,
-/// 首字母大写。`DeepSeek-V4-Pro` → `V4 Pro`;`deepseek/deepseek-v4.1-flash` → `V4.1 Flash`。
-/// 别的厂商路径留着:`a/shared` 和 `b/shared` 还分得开。
-String shortModelName(String raw) {
-  final slash = raw.indexOf('/');
-  final vendor = slash > 0 ? raw.substring(0, slash).toLowerCase() : null;
-  final name = vendor != null && raw.substring(slash + 1).toLowerCase().startsWith(vendor)
-      ? raw.substring(slash + 1)
-      : raw;
-  final stripped = name.replaceFirst(RegExp(r'^deepseek[-_ ]?', caseSensitive: false), '');
-  final words = stripped
-      .split(RegExp(r'[-_ ]+'))
-      .where((w) => w.isNotEmpty)
-      .map((w) => w.length == 1 ? w.toUpperCase() : w[0].toUpperCase() + w.substring(1))
-      .join(' ');
-  return words.isEmpty ? raw : words;
-}
+export 'model_picker_entries.dart' show shortModelName;
 
 /// 胶囊上的模型短名;没有选择时是「选择模型」。
 String modelShortName(ModelSelection? selection, ModelCatalog? catalog) {
@@ -478,22 +462,7 @@ Future<void> showModelSheet(
   );
 }
 
-/// ```
-///                    ───
-///   选择模型                               (×)
-///
-///   ((  DeepSeek  )   OpenRouter            )    渠道多于一个时
-///
-///   ╭─────────────────╮  ╭─────────────────╮
-///   │ V4 Pro       (✓)│  │ V41 Flash    ( )│
-///   │ 更强的推理与编码  │  │ 更快、更省        │
-///   ╰─────────────────╯  ╰─────────────────╯
-///
-///   思考深度
-///   (( 不思考 )  低      ( 高 )     最高   )
-/// ```
-///
-/// 渠道条只是筛选,不改当前选择;打开时停在当前模型所在的渠道。
+/// Display grouping never replaces the original provider/model routes.
 class _ModelSheet extends ConsumerStatefulWidget {
   const _ModelSheet({required this.current, required this.onSelected, required this.confirmSelection});
 
@@ -511,8 +480,7 @@ class _ModelSheetState extends ConsumerState<_ModelSheet> {
 
   bool get _active => identical(_scope, ref.read(modelSelectionScopeProvider));
 
-  /// The channel being browsed; null follows the selected model's.
-  String? _channel;
+  final _modelScroll = ScrollController();
 
   /// Closes the sheet once the effort thumb has landed.
   Timer? _close;
@@ -520,6 +488,7 @@ class _ModelSheetState extends ConsumerState<_ModelSheet> {
   @override
   void dispose() {
     _close?.cancel();
+    _modelScroll.dispose();
     super.dispose();
   }
 
@@ -535,10 +504,8 @@ class _ModelSheetState extends ConsumerState<_ModelSheet> {
       model: model.id,
       reasoningEffort: supported ? keep : startingEffort(model),
     );
-    setState(() {
-      _selection = next;
-      _channel = model.provider;
-    });
+    _close?.cancel();
+    setState(() => _selection = next);
     if (!widget.confirmSelection) widget.onSelected(next);
   }
 
@@ -621,7 +588,7 @@ class _ModelSheetState extends ConsumerState<_ModelSheet> {
                 icon: const Icon(AppIcons.retry),
                 label: Text('OpenAI · ${l10n.engineSubscriptionModelsFailed} · ${l10n.commonRetry}'),
               ),
-            body,
+            KeyedSubtree(key: const ValueKey('model-picker'), child: body),
             if (picking && widget.confirmSelection && !isValidModelSelection(catalog, _selection))
               Padding(
                 padding: const EdgeInsets.fromLTRB(SheetTitleBar.inset, 16, SheetTitleBar.inset, 0),
@@ -656,8 +623,12 @@ class _ModelSheetState extends ConsumerState<_ModelSheet> {
   }
 
   Widget _picker(List<ProviderGroup> groups, ModelInfo? selected, {required bool readOnly}) {
-    final shownId = _channel ?? selected?.provider;
-    final shown = groups.firstWhere((g) => g.id == shownId, orElse: () => groups.first);
+    final entries = modelPickerEntries(groups);
+    final chosen = entries.where((entry) => entry.routes.any((route) => identical(route, selected))).firstOrNull;
+    final providers = [
+      for (final group in groups)
+        if (chosen?.routes.any((route) => route.provider == group.id) ?? false) group,
+    ];
     final efforts = selected?.efforts ?? const <ReasoningEffort>[];
     final quick = AppMotion.of(context, AppMotion.quick);
     const inset = SheetTitleBar.inset;
@@ -666,44 +637,46 @@ class _ModelSheetState extends ConsumerState<_ModelSheet> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (groups.length > 1)
-          Padding(
-            padding: const EdgeInsets.only(top: 4, bottom: 16),
-            child: _ChannelBar(groups: groups, shown: shown.id, onChanged: (id) => setState(() => _channel = id)),
-          )
-        else
-          SheetSectionLabel(shown.name),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: inset),
-          child: SmoothSize(
-            duration: AppMotion.of(context, AppMotion.standard),
-            curve: AppMotion.std,
-            alignment: Alignment.topCenter,
-            child: AnimatedSwitcher(
-              duration: quick,
-              switchInCurve: AppMotion.enter,
-              switchOutCurve: AppMotion.exit,
-              layoutBuilder: (current, previous) =>
-                  Stack(alignment: Alignment.topCenter, children: [...previous, ?current]),
-              child: ModelCardGrid<ModelInfo>(
-                key: ValueKey(shown.id),
+          child: ConstrainedBox(
+            // A long catalog must not push the provider and effort off the sheet.
+            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.4),
+            child: SingleChildScrollView(
+              key: const ValueKey('model-list'),
+              controller: _modelScroll,
+              primary: false,
+              child: ModelCardGrid<ModelPickerEntry>(
                 entries: [
-                  for (final model in shown.models)
+                  for (final entry in entries)
                     (
-                      value: model,
-                      key: _cardKey(model),
-                      name: shortModelName(model.name),
-                      description: model.description?.trim(),
+                      value: entry,
+                      key: _cardKey(entry.display),
+                      name: shortModelName(entry.display.name),
+                      description: entry.display.description?.trim(),
                     ),
                 ],
-                selected: selected == null ? null : _cardKey(selected),
-                onPick: readOnly ? null : _pickModel,
+                selected: chosen == null ? null : _cardKey(chosen.display),
+                onPick: readOnly ? null : (entry) => _pickModel(entry.pickRoute(_selection)),
               ),
             ),
           ),
         ),
-        // Fades out first, then the height folds away (and the reverse on the
-        // way in), so nothing below jumps.
+        if (chosen != null) ...[
+          const SizedBox(height: 16),
+          SheetSectionLabel(context.l10n.viewModelProvider),
+          _ProviderBar(
+            groups: providers,
+            shown: selected!.provider,
+            onChanged: readOnly
+                ? null
+                : (id) {
+                    if (!identical(findModel(ref.read(modelListViewProvider).value, _selection), selected)) return;
+                    _pickModel(chosen.pickRoute(ModelSelection(provider: id, model: _selection!.model)));
+                  },
+          ),
+        ],
+        // The active route, not a union of providers, owns the effort choices.
         SmoothSize(
           duration: AppMotion.of(context, AppMotion.collapse),
           curve: AppMotion.collapseCurve,
@@ -771,14 +744,13 @@ class ManageModelsLink extends StatelessWidget {
   }
 }
 
-/// 渠道筛选:放得下就是一条整宽的 [SegmentedPill];渠道多、放不下时换成
-/// 横向可滑的一排胶囊(两端与内容对齐,滑动时可以出到弹层边缘)。
-class _ChannelBar extends StatelessWidget {
-  const _ChannelBar({required this.groups, required this.shown, required this.onChanged});
+/// 服务商多、整行放不下时用横向胶囊，避免挤短服务商名称。
+class _ProviderBar extends StatelessWidget {
+  const _ProviderBar({required this.groups, required this.shown, required this.onChanged});
 
   final List<ProviderGroup> groups;
   final String shown;
-  final ValueChanged<String> onChanged;
+  final ValueChanged<String>? onChanged;
 
   static const height = 40.0;
 
@@ -788,6 +760,20 @@ class _ChannelBar extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final room = constraints.maxWidth - 2 * inset;
+        if (groups.length == 1) {
+          return Padding(
+            padding: const EdgeInsets.symmetric(horizontal: inset),
+            child: SizedBox(
+              height: MediaQuery.textScalerOf(context).scale(height),
+              child: _ProviderChip(
+                label: groups.single.name,
+                selected: true,
+                style: SegmentedPill.labelStyle(context),
+                onTap: null,
+              ),
+            ),
+          );
+        }
         final natural = SegmentedPill.naturalWidth(context, [for (final g in groups) g.name]);
         if (natural <= room) {
           return Padding(
@@ -810,11 +796,11 @@ class _ChannelBar extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: inset),
               itemCount: groups.length,
               separatorBuilder: (_, _) => const SizedBox(width: 8),
-              itemBuilder: (context, i) => _ChannelChip(
+              itemBuilder: (context, i) => _ProviderChip(
                 label: groups[i].name,
                 selected: groups[i].id == shown,
                 style: style,
-                onTap: () => onChanged(groups[i].id),
+                onTap: onChanged == null ? null : () => onChanged!(groups[i].id),
               ),
             ),
           ),
@@ -826,13 +812,13 @@ class _ChannelBar extends StatelessWidget {
 
 /// 一颗渠道胶囊:选中的和 [SegmentedPill] 的滑块同一种料(浅色白、深色亮灰,
 /// 带一点投影),没选中的是底槽色。
-class _ChannelChip extends StatelessWidget {
-  const _ChannelChip({required this.label, required this.selected, required this.style, required this.onTap});
+class _ProviderChip extends StatelessWidget {
+  const _ProviderChip({required this.label, required this.selected, required this.style, required this.onTap});
 
   final String label;
   final bool selected;
   final TextStyle style;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -844,6 +830,7 @@ class _ChannelChip extends StatelessWidget {
     final quick = AppMotion.of(context, AppMotion.quick);
     return Semantics(
       button: true,
+      enabled: onTap != null,
       selected: selected,
       inMutuallyExclusiveGroup: true,
       label: label,

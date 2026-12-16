@@ -36448,6 +36448,9 @@ class L10nEn extends L10n {
   String get viewModelSelect => 'Choose model';
 
   @override
+  String get viewModelProvider => 'Provider';
+
+  @override
   String get viewModelThinkingOff => 'Off';
 
   @override

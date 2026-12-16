@@ -27,7 +27,7 @@ import '../../performance/refresh_rate.dart';
 import '../../state/talk_backfill.dart';
 import '../../state/talk_days_state.dart';
 import '../../state/visit_days_state.dart';
-import '../common/edge_fade.dart' show EdgeFadeMask;
+import '../common/edge_fade.dart';
 import '../common/pressable.dart';
 import '../common/sliding_number.dart';
 import '../theme/theme.dart';
@@ -39,7 +39,11 @@ import '../theme/theme.dart';
 class HeatYear {
   factory HeatYear(DateTime today, {required int firstDayOfWeek, int weeks = 53}) {
     final row = (today.weekday % 7 - firstDayOfWeek) % 7;
-    return HeatYear._(DateTime(today.year, today.month, today.day - row - (weeks - 1) * 7), weeks, (weeks - 1) * 7 + row);
+    return HeatYear._(
+      DateTime(today.year, today.month, today.day - row - (weeks - 1) * 7),
+      weeks,
+      (weeks - 1) * 7 + row,
+    );
   }
 
   const HeatYear._(this.start, this.weeks, this.today);
@@ -58,7 +62,10 @@ class HeatYear {
 /// at least four, so a day of one turn stays pale. A day or two of long
 /// sessions doesn't wash every other day out.
 int heatCap(Iterable<int> turns) {
-  final talked = [for (final n in turns) if (n > 0) n]..sort();
+  final talked = [
+    for (final n in turns)
+      if (n > 0) n,
+  ]..sort();
   if (talked.isEmpty) return 4;
   return math.max(4, talked[math.max(0, (talked.length * 0.9).ceil() - 1)]);
 }
@@ -98,7 +105,10 @@ class TalkHeatmap extends ConsumerStatefulWidget {
 
 class _TalkHeatmapState extends ConsumerState<TalkHeatmap> with TickerProviderStateMixin {
   /// The squares coming up, 0 to 1 across [_span].
-  late final _ripple = AnimationController(vsync: this, duration: Duration(milliseconds: _span.ceil()));
+  late final _ripple = AnimationController(
+    vsync: this,
+    duration: Duration(milliseconds: _span.ceil()),
+  );
 
   /// Today's square deepening.
   late final _grow = AnimationController(vsync: this, duration: const Duration(milliseconds: 900), value: 1);
@@ -289,7 +299,10 @@ class _TalkHeatmapState extends ConsumerState<TalkHeatmap> with TickerProviderSt
     // Scrolled from the right: today's column is at 0.
     final col = square ~/ 7;
     final weeks = (_lastYear?.weeks ?? 53);
-    final target = ((weeks - 1 - col) * pitch - position.viewportDimension / 2 + pitch / 2).clamp(0.0, position.maxScrollExtent);
+    final target = ((weeks - 1 - col) * pitch - position.viewportDimension / 2 + pitch / 2).clamp(
+      0.0,
+      position.maxScrollExtent,
+    );
     if (AppMotion.reduced(context)) {
       _scroll.jumpTo(target);
     } else {
@@ -322,9 +335,11 @@ class _TalkHeatmapState extends ConsumerState<TalkHeatmap> with TickerProviderSt
     // A day picked, as a square of this year (none if it has left it).
     int? square(DateTime? day) {
       if (day == null) return null;
-      final i = DateTime.utc(day.year, day.month, day.day)
-          .difference(DateTime.utc(year.start.year, year.start.month, year.start.day))
-          .inDays;
+      final i = DateTime.utc(
+        day.year,
+        day.month,
+        day.day,
+      ).difference(DateTime.utc(year.start.year, year.start.month, year.start.day)).inDays;
       return i >= 0 && i <= year.today ? i : null;
     }
 
@@ -459,9 +474,8 @@ class _TalkHeatmapState extends ConsumerState<TalkHeatmap> with TickerProviderSt
                       ),
                     ),
                     Expanded(
-                      child: _EdgeFade(
-                        // The whole year in view: no edge to fade.
-                        enabled: !whole,
+                      child: HorizontalEdgeFade(
+                        extent: 18,
                         child: SingleChildScrollView(
                           controller: _scroll,
                           scrollDirection: Axis.horizontal,
@@ -490,7 +504,11 @@ class _TalkHeatmapState extends ConsumerState<TalkHeatmap> with TickerProviderSt
                             child: Text(l10n.talkHeatFilling, style: TextStyle(fontSize: 12, color: muted)),
                           )
                         : best < 0
-                        ? Text(l10n.talkHeatEmpty, key: const ValueKey('empty'), style: TextStyle(fontSize: 12, color: muted))
+                        ? Text(
+                            l10n.talkHeatEmpty,
+                            key: const ValueKey('empty'),
+                            style: TextStyle(fontSize: 12, color: muted),
+                          )
                         : Pressable(
                             key: const ValueKey('best'),
                             onTap: () => _show(best, pitch),
@@ -588,56 +606,6 @@ class _BreathingState extends State<_Breathing> with SingleTickerProviderStateMi
   Widget build(BuildContext context) => FadeTransition(
     opacity: _breath.drive(Tween(begin: 0.45, end: 1.0).chain(CurveTween(curve: Curves.easeInOut))),
     child: widget.child,
-  );
-}
-
-/// The year runs off the left edge (and, scrolled back, the right): it fades
-/// there via paint-only [EdgeFadeMask] rather than rebuilding a [ShaderMask]
-/// on every scroll event.
-class _EdgeFade extends StatefulWidget {
-  const _EdgeFade({required this.enabled, required this.child});
-
-  final bool enabled;
-  final Widget child;
-
-  @override
-  State<_EdgeFade> createState() => _EdgeFadeState();
-}
-
-class _EdgeFadeState extends State<_EdgeFade> {
-  static const _width = 18.0;
-
-  late double _left = widget.enabled ? 1.0 : 0.0;
-  double _right = 0.0;
-
-  static double _edge(double extent) => extent < 1 ? 0.0 : math.min(extent / _width, 1.0);
-
-  bool _onMetrics(ScrollMetrics metrics) {
-    if (metrics.axis != Axis.horizontal) return false;
-    final reversed = metrics.axisDirection == AxisDirection.left;
-    final left = _edge(reversed ? metrics.extentAfter : metrics.extentBefore);
-    final right = _edge(reversed ? metrics.extentBefore : metrics.extentAfter);
-    if (left != _left || right != _right) {
-      setState(() {
-        _left = left;
-        _right = right;
-      });
-    }
-    return false;
-  }
-
-  @override
-  Widget build(BuildContext context) => NotificationListener<ScrollMetricsNotification>(
-    onNotification: (n) => n.depth == 0 && _onMetrics(n.metrics),
-    child: NotificationListener<ScrollNotification>(
-      onNotification: (n) => n.depth == 0 && _onMetrics(n.metrics),
-      child: EdgeFadeMask(
-        start: widget.enabled ? _left : 0.0,
-        end: widget.enabled ? _right : 0.0,
-        extent: _width,
-        child: widget.child,
-      ),
-    ),
   );
 }
 

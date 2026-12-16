@@ -14,6 +14,7 @@ import '../../../feel/feel.dart';
 import '../../../l10n/l10n.dart';
 import '../../../state/cot_translation_state.dart';
 import '../../../state/sessions_state.dart';
+import '../../common/decorative_shader_mask.dart';
 import '../../common/edge_fade.dart';
 import '../../common/expand_reveal.dart';
 import '../../common/pressable.dart';
@@ -165,7 +166,7 @@ class _ThinkingPillState extends State<ThinkingPill> {
         if (preview.isNotEmpty) ...[
           const StreamDot(),
           Expanded(
-            child: ShaderMask(
+            child: DecorativeShaderMask(
               blendMode: BlendMode.dstIn,
               shaderCallback: (rect) => LinearGradient(
                 colors: const [Colors.black, Colors.transparent],
@@ -184,10 +185,13 @@ class _ThinkingPillState extends State<ThinkingPill> {
     return Semantics(
       button: true,
       expanded: _expanded,
-      child: StreamRowFrame(onTap: () {
-        Feel.tick();
-        setState(() => _expanded = !_expanded);
-      }, child: header),
+      child: StreamRowFrame(
+        onTap: () {
+          Feel.tick();
+          setState(() => _expanded = !_expanded);
+        },
+        child: header,
+      ),
     );
   }
 
@@ -369,7 +373,7 @@ class ThinkingTicker extends StatelessWidget {
           // 推上去的行在顶端淡出，不是一刀切掉（和流畅档的 _FluidTicker 一样）。
           child: EdgeFadeMask(
             axis: Axis.vertical,
-            start: shift > 0 ? 1 : 0,
+            start: !AppMotion.flatRendering(context) && shift > 0 ? 1 : 0,
             end: 0,
             extent: lineHeight * 0.7,
             child: ClipRect(
@@ -579,7 +583,7 @@ class _FluidTickerState extends State<_FluidTicker> with SingleTickerProviderSta
         return SizedBox(
           width: width,
           height: window,
-          child: ShaderMask(
+          child: DecorativeShaderMask(
             blendMode: BlendMode.dstIn,
             shaderCallback: (rect) {
               final soft = overflows ? (lineHeight * 0.7 / rect.height).clamp(0.0, 0.5) : 0.0;
