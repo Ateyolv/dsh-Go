@@ -16,7 +16,7 @@ env:
   FLUTTER_VERSION: '3.47.7'
   NDK_VERSION: '28.2.13676358'
   TZ: Asia/Shanghai
-  DSH_MAVEN_MIRRORS: '0'
+  DSH_MAVEN_MIRRORS: '1'
   VERSION: '2.0.0'
   BUILD_NUMBER: '126121619'
   APK: ateyolv-orbit-2.0.0-arm64.apk
@@ -48,7 +48,7 @@ jobs:
           channel: stable
           cache: true
       - &kotlin-repositories
-        name: Resolve Flutter Kotlin dependencies through Maven Central's GCS mirror
+        name: Resolve Flutter build dependencies through Maven Central's GCS mirror
         run: |
           set -euo pipefail
           mkdir -p "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
@@ -56,19 +56,15 @@ jobs:
           gradle.beforeSettings { settings ->
               def flutterGradle = new File(System.getenv('FLUTTER_ROOT'), 'packages/flutter_tools/gradle')
               if (settings.settingsDir.canonicalFile != flutterGradle.canonicalFile) return
-              def kotlinCentral = { repositories ->
+              def flutterCentral = { repositories ->
                   repositories.maven {
-                      name = 'OrbitKotlinCentral'
+                      name = 'OrbitFlutterCentral'
                       url = 'https://maven-central.storage-download.googleapis.com/maven2'
-                      content {
-                          includeGroupByRegex('org\\.jetbrains\\.kotlin(\\..*)?')
-                          includeGroupByRegex('org\\.jetbrains\\.kotlinx(\\..*)?')
-                      }
                   }
               }
-              kotlinCentral(settings.pluginManagement.repositories)
+              flutterCentral(settings.pluginManagement.repositories)
               settings.pluginManagement.repositories.gradlePluginPortal()
-              kotlinCentral(settings.dependencyResolutionManagement.repositories)
+              flutterCentral(settings.dependencyResolutionManagement.repositories)
           }
           GRADLE
       - &prepare
