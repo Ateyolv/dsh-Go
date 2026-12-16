@@ -7,8 +7,10 @@ import 'package:dsh_app/ui/companion/companion_chrome.dart';
 import 'package:dsh_app/ui/chat/tool_view.dart';
 import 'package:dsh_app/ui/companion/companion_log.dart';
 import 'package:dsh_app/ui/theme/app_theme.dart';
+import 'package:dsh_app/ui/theme/motion.dart';
 import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ShaderMaskLayer;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -1162,15 +1164,19 @@ void main() {
     expect(find.text('没有找到相关的记录。'), findsOneWidget);
   });
 
-  testWidgets('half and full log avoid full-list ShaderMask saveLayer while page veil keeps it', (tester) async {
+  testWidgets('half and full log avoid mask layers while the page veil follows flat rendering', (tester) async {
     const entries = [CompanionLogEntry.you('早安'), CompanionLogEntry.her('早安呀。')];
-    for (final layout in [CompanionLogLayout.half, CompanionLogLayout.full]) {
-      await tester.pumpWidget(room(entries, layout: layout));
-      await tester.pumpAndSettle();
-      expect(find.byType(ShaderMask), findsNothing, reason: '$layout uses zero-saveLayer top gradient overlay');
+    for (final layout in CompanionLogLayout.values) {
+      for (final flat in [false, true, false]) {
+        await tester.pumpWidget(
+          AppMotionScope(fluid: false, flatRendering: flat, child: room(entries, layout: layout)),
+        );
+        await tester.pumpAndSettle();
+        final layers = tester.layers.whereType<ShaderMaskLayer>().toList();
+        final masked = layout == CompanionLogLayout.page && !flat;
+        expect(layers, hasLength(masked ? 1 : 0), reason: '$layout, flatRendering=$flat');
+        if (masked) expect(layers.single.blendMode, BlendMode.dstIn);
+      }
     }
-    await tester.pumpWidget(room(entries, layout: CompanionLogLayout.page));
-    await tester.pumpAndSettle();
-    expect(find.byType(ShaderMask), findsOneWidget);
   });
 }

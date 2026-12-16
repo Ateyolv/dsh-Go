@@ -47,6 +47,30 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
+      - &kotlin-repositories
+        name: Resolve Flutter Kotlin dependencies through Maven Central's GCS mirror
+        run: |
+          set -euo pipefail
+          mkdir -p "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
+          cat > "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d/orbit-kotlin-maven.gradle" <<'GRADLE'
+          gradle.beforeSettings { settings ->
+              def flutterGradle = new File(System.getenv('FLUTTER_ROOT'), 'packages/flutter_tools/gradle')
+              if (settings.settingsDir.canonicalFile != flutterGradle.canonicalFile) return
+              def kotlinCentral = { repositories ->
+                  repositories.maven {
+                      name = 'OrbitKotlinCentral'
+                      url = 'https://maven-central.storage-download.googleapis.com/maven2'
+                      content {
+                          includeGroupByRegex('org\\.jetbrains\\.kotlin(\\..*)?')
+                          includeGroupByRegex('org\\.jetbrains\\.kotlinx(\\..*)?')
+                      }
+                  }
+              }
+              kotlinCentral(settings.pluginManagement.repositories)
+              settings.pluginManagement.repositories.gradlePluginPortal()
+              kotlinCentral(settings.dependencyResolutionManagement.repositories)
+          }
+          GRADLE
       - &prepare
         name: Generate Orbit assets and localization in this checkout
         run: |
@@ -89,6 +113,7 @@ jobs:
             test/launch/launch_colors_test.dart test/launch/launch_cold_test.dart test/launch/launch_overlay_test.dart \
             test/chat/model_picker_entries_test.dart test/engine_settings/new_chat_defaults_test.dart \
             test/common/page_frame_test.dart test/settings/settings_hub_rebuild_test.dart \
+            test/companion/companion_log_test.dart \
             test/performance/refresh_rate_test.dart test/wallpaper/backdrop_flat_rendering_test.dart
           flutter test --no-pub --reporter github test/pets/pet_parts_test.dart \
             --name 'three choices with names|choosing: the pet'
@@ -115,6 +140,7 @@ jobs:
       - *checkout
       - *java
       - *flutter
+      - *kotlin-repositories
       - name: Install Android SDK and NDK
         run: |
           set -euo pipefail
