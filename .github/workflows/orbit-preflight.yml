@@ -20,6 +20,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+          fetch-depth: 3
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '24.22.3'
@@ -35,7 +36,7 @@ jobs:
           flutter pub get --enforce-lockfile
           python3 - <<'PY'
           import subprocess
-          paths = subprocess.check_output(['git', 'diff-tree', '--no-commit-id', '--name-only', '-r', 'HEAD'], text=True).splitlines()
+          paths = subprocess.check_output(['git', 'diff-tree', '--no-commit-id', '--name-only', '-r', 'ee03be9f5a72750c77372148007f22fa22af1e63', 'HEAD'], text=True).splitlines()
           darts = [p[4:] for p in paths if p.startswith('app/') and p.endswith('.dart') and '/l10n/gen/' not in p]
           subprocess.run(['dart', 'format', '--line-length=120', *darts], check=True)
           PY
@@ -77,6 +78,8 @@ jobs:
             test/common/decorative_shader_mask_test.dart test/common/heatmap_edge_fade_test.dart \
             test/performance/performance_ui_test.dart test/performance/refresh_rate_test.dart \
             test/settings/settings_hub_rebuild_test.dart test/wallpaper/backdrop_flat_rendering_test.dart
+          flutter test --no-pub --reporter github --update-goldens test/chat/chat_features_test.dart \
+            --name 'goldens \((dark|light)\) model sheet$'
       - name: Export generated localization and snapshots
         if: always()
         run: |
