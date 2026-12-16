@@ -150,7 +150,7 @@ class GlassSurface extends StatelessWidget {
     final textDirection = Directionality.maybeOf(context);
     return (
       shape: _shapeFor(themeStyle, textDirection),
-      style: s,
+      style: AppMotion.flatRendering(context) ? s.copyWith(rim: Colors.transparent, shadows: const []) : s,
       direction: textDirection,
       fill: fill,
       filter: useBlur ? _filterFor(s.blurs ? s.blurSigma : 14, s.saturation) : null,
@@ -201,8 +201,8 @@ class GlassSurface extends StatelessWidget {
       content = _clip(content, shape);
     }
 
-    if (finish.shadow case final painter?) {
-      content = CustomPaint(painter: painter, child: content);
+    if ((style ?? DshSurfaces.of(context).glass(tier)).shadows.isNotEmpty) {
+      content = CustomPaint(painter: finish.shadow, child: content);
     }
     if (tappable && !useBlur) {
       content = Pressable(behavior: HitTestBehavior.translucent, child: content);

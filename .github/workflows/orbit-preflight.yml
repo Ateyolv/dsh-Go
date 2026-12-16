@@ -1,0 +1,117 @@
+name: Orbit 2.0 migration preparation
+on:
+  push:
+    branches: [build/orbit-2.0.0-preflight]
+permissions:
+  contents: read
+concurrency:
+  group: orbit-2-migration
+  cancel-in-progress: false
+jobs:
+  generate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      FLUTTER_VERSION: '3.47.7'
+      NOTO_CJK_VERSION: '1:20230817+repack1-3'
+      NOTO_EMOJI_VERSION: v2.051
+      TZ: Asia/Shanghai
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.22.3'
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Generate localization with the pinned toolchain
+        working-directory: app
+        run: |
+          set -euo pipefail
+          flutter pub get --enforce-lockfile
+          python3 - <<'PY'
+          import subprocess
+          paths = subprocess.check_output(['git', 'diff-tree', '--no-commit-id', '--name-only', '-r', 'HEAD'], text=True).splitlines()
+          darts = [p[4:] for p in paths if p.startswith('app/') and p.endswith('.dart') and '/l10n/gen/' not in p]
+          subprocess.run(['dart', 'format', '--line-length=120', *darts], check=True)
+          PY
+          python3 tool/l10n_merge.py
+          flutter analyze --no-pub
+      - id: fonts
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ~/test-fonts
+          key: test-fonts-${{ env.NOTO_CJK_VERSION }}-${{ env.NOTO_EMOJI_VERSION }}
+      - name: Install the exact golden fonts
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/test-fonts"
+          if [[ ! -s "$HOME/test-fonts/NotoSansCJK-Light.ttc" ]]; then
+            cd "$RUNNER_TEMP"
+            sudo apt-get update -q
+            apt-get download fonts-noto-cjk="$NOTO_CJK_VERSION" fonts-noto-cjk-extra="$NOTO_CJK_VERSION"
+            for deb in fonts-noto-cjk*.deb; do dpkg-deb -x "$deb" unpacked; done
+            cp unpacked/usr/share/fonts/opentype/noto/NotoSansCJK-{Regular,Bold,Light}.ttc "$HOME/test-fonts/"
+          fi
+          if [[ ! -s "$HOME/test-fonts/NotoColorEmoji.ttf" ]]; then
+            curl -fsSL --retry 3 -o "$HOME/test-fonts/NotoColorEmoji.ttf" "https://raw.githubusercontent.com/googlefonts/noto-emoji/$NOTO_EMOJI_VERSION/fonts/NotoColorEmoji.ttf"
+          fi
+          echo "72a635cb3d2f3524c51620cdde406b217204e8a6a06c6a096ff8ed4b5fd6e27b  $HOME/test-fonts/NotoColorEmoji.ttf" | sha256sum -c -
+          sudo install -Dm644 -t /usr/share/fonts/opentype/noto "$HOME"/test-fonts/NotoSansCJK-*.ttc
+          sudo install -Dm644 "$HOME/test-fonts/NotoColorEmoji.ttf" /usr/share/fonts/noto/NotoColorEmoji.ttf
+          echo 'DSH_TEST_FONT_DIR=/usr/share/fonts/opentype/noto' >> "$GITHUB_ENV"
+      - name: Render candidate snapshots for review and run migration regression tests
+        working-directory: app
+        run: |
+          set -euo pipefail
+          flutter test --no-pub --reporter github --concurrency=4 --update-goldens \
+            test/chat/model_sheet_test.dart test/chat/model_picker_entries_test.dart \
+            test/performance/performance_golden_test.dart \
+            test/engine_settings/new_chat_defaults_test.dart test/state/read_list_pages_test.dart \
+            test/state/wave7_real_http_cache_test.dart test/chat/chat_top_boundary_test.dart \
+            test/common/page_frame_test.dart test/common/perf_rendering_test.dart \
+            test/common/decorative_shader_mask_test.dart test/common/heatmap_edge_fade_test.dart \
+            test/performance/performance_ui_test.dart test/performance/refresh_rate_test.dart \
+            test/settings/settings_hub_rebuild_test.dart test/wallpaper/backdrop_flat_rendering_test.dart
+      - name: Export generated localization and snapshots
+        if: always()
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib, json, os, shutil, subprocess
+          root = Path.cwd()
+          export = Path(os.environ['RUNNER_TEMP']) / 'orbit-generated'
+          export.mkdir()
+          paths = [*Path('app/lib/l10n').glob('app_*.arb'), *Path('app/lib/l10n/gen').glob('*.dart'),
+                   *Path('app/test/chat/goldens').glob('model_sheet*.png'),
+                   *Path('app/test/performance/goldens').glob('performance_*.png')]
+          paths.extend(Path(p) for p in subprocess.check_output(['git', 'diff', '--name-only'], text=True).splitlines()
+                       if p.endswith('.dart') and '/l10n/gen/' not in p)
+          manifest = {'source': os.environ['GITHUB_SHA'], 'files': {}}
+          for path in sorted(paths):
+              destination = export / path
+              destination.parent.mkdir(parents=True, exist_ok=True)
+              shutil.copyfile(path, destination)
+              manifest['files'][str(path)] = hashlib.sha256(path.read_bytes()).hexdigest()
+          (export / 'manifest.json').write_text(json.dumps(manifest, indent=2))
+          print(json.dumps(manifest))
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: orbit-2-migration-generated
+          path: ${{ runner.temp }}/orbit-generated
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: failure()
+        with:
+          name: orbit-2-migration-failures
+          path: app/test/**/failures/*.png
+          retention-days: 7
+          if-no-files-found: ignore

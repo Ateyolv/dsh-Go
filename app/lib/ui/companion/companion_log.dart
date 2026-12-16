@@ -32,6 +32,7 @@ import '../chat/widgets/artifact_card.dart' show ArtifactCard;
 import '../chat/widgets/tool_images.dart' show ToolImages;
 import '../common/edge_fade.dart';
 import '../common/expand_reveal.dart';
+import '../common/decorative_shader_mask.dart';
 import '../common/pressable.dart';
 import '../theme/app_icons.dart';
 import '../theme/glass.dart';
@@ -773,7 +774,7 @@ class _CompanionLogState extends State<CompanionLog> {
               ),
             ],
           )
-        : ShaderMask(
+        : DecorativeShaderMask(
             blendMode: BlendMode.dstIn,
             shaderCallback: (rect) => const LinearGradient(
               begin: Alignment.topCenter,

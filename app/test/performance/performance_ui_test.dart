@@ -150,7 +150,22 @@ void main() {
     BuildContext context() => tester.element(find.byKey(const ValueKey('policy-probe')));
     expect(DshSurfaces.of(context()).blurEnabled, isFalse);
     expect(AppMotion.of(context(), AppMotion.standard), Duration.zero);
-    await c.read(performancePrefsProvider.notifier).setMode(PerformanceMode.full);
+    expect(AppMotion.flatRendering(context()), isTrue);
+    final prefs = c.read(performancePrefsProvider.notifier);
+    await prefs.setBlur(true);
+    await tester.pumpAndSettle();
+    expect(AppMotion.flatRendering(context()), isFalse);
+    await prefs.setBlur(false);
+    await prefs.setAnimations(true);
+    await tester.pumpAndSettle();
+    expect(AppMotion.flatRendering(context()), isFalse);
+    await prefs.setAnimations(false);
+    await tester.pumpAndSettle();
+    expect(AppMotion.flatRendering(context()), isTrue);
+    await prefs.setMode(PerformanceMode.full);
+    await tester.pumpAndSettle();
+    expect(AppMotion.flatRendering(context()), isFalse);
+    await prefs.resetEffects();
     await tester.pumpAndSettle();
     expect(DshSurfaces.of(context()).blurEnabled, isTrue);
     expect(AppMotion.of(context(), AppMotion.standard), AppMotion.standard);
@@ -164,6 +179,7 @@ void main() {
     await tester.pumpAndSettle();
     final context = tester.element(find.byKey(const ValueKey('system-probe')));
     expect(AppMotion.reduced(context), isTrue);
+    expect(AppMotion.flatRendering(context), isFalse);
     expect(DshSurfaces.of(context).blurEnabled, isTrue);
   });
 
@@ -292,7 +308,8 @@ void main() {
           final widths = <double>[];
           for (final mode in PerformanceMode.values) {
             final row = find.byKey(ValueKey('performance-mode-${mode.name}'));
-            await tester.ensureVisible(row);
+            // Keep the tap target clear of the pinned title at large text scales.
+            await Scrollable.ensureVisible(tester.element(row), alignment: 0.5);
             await tester.pumpAndSettle();
             final rect = tester.getRect(row);
             expect(rect.height, greaterThanOrEqualTo(48));

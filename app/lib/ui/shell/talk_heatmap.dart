@@ -27,7 +27,7 @@ import '../../performance/refresh_rate.dart';
 import '../../state/talk_backfill.dart';
 import '../../state/talk_days_state.dart';
 import '../../state/visit_days_state.dart';
-import '../common/edge_fade.dart' show EdgeFadeMask;
+import '../common/edge_fade.dart';
 import '../common/pressable.dart';
 import '../common/sliding_number.dart';
 import '../theme/theme.dart';
@@ -459,9 +459,8 @@ class _TalkHeatmapState extends ConsumerState<TalkHeatmap> with TickerProviderSt
                       ),
                     ),
                     Expanded(
-                      child: _EdgeFade(
-                        // The whole year in view: no edge to fade.
-                        enabled: !whole,
+                      child: HorizontalEdgeFade(
+                        extent: 18,
                         child: SingleChildScrollView(
                           controller: _scroll,
                           scrollDirection: Axis.horizontal,
@@ -588,56 +587,6 @@ class _BreathingState extends State<_Breathing> with SingleTickerProviderStateMi
   Widget build(BuildContext context) => FadeTransition(
     opacity: _breath.drive(Tween(begin: 0.45, end: 1.0).chain(CurveTween(curve: Curves.easeInOut))),
     child: widget.child,
-  );
-}
-
-/// The year runs off the left edge (and, scrolled back, the right): it fades
-/// there via paint-only [EdgeFadeMask] rather than rebuilding a [ShaderMask]
-/// on every scroll event.
-class _EdgeFade extends StatefulWidget {
-  const _EdgeFade({required this.enabled, required this.child});
-
-  final bool enabled;
-  final Widget child;
-
-  @override
-  State<_EdgeFade> createState() => _EdgeFadeState();
-}
-
-class _EdgeFadeState extends State<_EdgeFade> {
-  static const _width = 18.0;
-
-  late double _left = widget.enabled ? 1.0 : 0.0;
-  double _right = 0.0;
-
-  static double _edge(double extent) => extent < 1 ? 0.0 : math.min(extent / _width, 1.0);
-
-  bool _onMetrics(ScrollMetrics metrics) {
-    if (metrics.axis != Axis.horizontal) return false;
-    final reversed = metrics.axisDirection == AxisDirection.left;
-    final left = _edge(reversed ? metrics.extentAfter : metrics.extentBefore);
-    final right = _edge(reversed ? metrics.extentBefore : metrics.extentAfter);
-    if (left != _left || right != _right) {
-      setState(() {
-        _left = left;
-        _right = right;
-      });
-    }
-    return false;
-  }
-
-  @override
-  Widget build(BuildContext context) => NotificationListener<ScrollMetricsNotification>(
-    onNotification: (n) => n.depth == 0 && _onMetrics(n.metrics),
-    child: NotificationListener<ScrollNotification>(
-      onNotification: (n) => n.depth == 0 && _onMetrics(n.metrics),
-      child: EdgeFadeMask(
-        start: widget.enabled ? _left : 0.0,
-        end: widget.enabled ? _right : 0.0,
-        extent: _width,
-        child: widget.child,
-      ),
-    ),
   );
 }
 

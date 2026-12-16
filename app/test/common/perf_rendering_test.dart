@@ -7,6 +7,7 @@ import 'package:dsh_app/ui/theme/backdrop_frame.dart';
 import 'package:dsh_app/ui/theme/theme.dart';
 import 'package:dsh_app/wallpaper/clip_texture.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ShaderMaskLayer;
 import 'package:flutter_test/flutter_test.dart';
 
 class _FakeClipTexture extends ChangeNotifier implements ClipTexture {
@@ -42,6 +43,61 @@ void main() {
       expect(render.end, 0);
       expect(render.alwaysNeedsCompositing, isFalse);
       expect(find.byType(ShaderMask), findsNothing);
+    });
+
+    testWidgets('lightweight sheet drops shadow and mask, then restores at the current offset', (tester) async {
+      final flat = ValueNotifier(false);
+      addTearDown(flat.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildLightTheme(glassBlur: false),
+          home: ValueListenableBuilder<bool>(
+            valueListenable: flat,
+            builder: (_, value, child) => AppMotionScope(fluid: false, flatRendering: value, child: child!),
+            child: GlassSurface(
+              tier: GlassTier.sheet,
+              child: ScrollEdgeFade(
+                child: ListView.builder(itemExtent: 56, itemCount: 80, itemBuilder: (_, index) => Text('row $index')),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      final scroll = find.byType(Scrollable);
+      final position = tester.state<ScrollableState>(scroll).position;
+      final render = tester.renderObject<RenderHorizontalEdgeFade>(find.byType(EdgeFadeMask));
+      int layers() => tester.layers.whereType<ShaderMaskLayer>().length;
+      GlassFinish finish() => tester
+          .widget<GlassSurface>(find.byType(GlassSurface))
+          .resolveFinish(tester.element(find.byType(GlassSurface)));
+      final originalFinish = finish();
+      CustomPainter? shadow() => tester
+          .widget<CustomPaint>(find.descendant(of: find.byType(GlassSurface), matching: find.byType(CustomPaint)).first)
+          .painter;
+      expect(layers(), 1);
+      expect(shadow(), isNotNull);
+      flat.value = true;
+      await tester.pump();
+      expect(layers(), 0);
+      expect(shadow(), isNull);
+      final flatFinish = finish();
+      expect(flatFinish.style.rim, Colors.transparent);
+      expect(flatFinish.style.shadows, isEmpty);
+      expect(flatFinish.fill, originalFinish.fill);
+      expect(flatFinish.filter, originalFinish.filter);
+      for (final offset in [6.0, 120.0, position.maxScrollExtent]) {
+        position.jumpTo(offset);
+        await tester.pump();
+        expect(layers(), 0);
+      }
+      flat.value = false;
+      await tester.pump();
+      expect(tester.state<ScrollableState>(scroll).position, same(position));
+      expect(position.pixels, position.maxScrollExtent);
+      expect((render.start, render.end), (1, 0));
+      expect(layers(), 1);
+      expect(shadow(), isNotNull);
     });
 
     testWidgets('overflowing list fades only edges with offscreen content', (tester) async {

@@ -24,7 +24,6 @@ import 'package:dsh_app/state/subscriptions_state.dart';
 import 'package:dsh_app/state/workspaces_state.dart';
 import 'package:dsh_app/ui/account/account_page.dart';
 import 'package:dsh_app/ui/chat/model_sheet.dart';
-import 'package:dsh_app/ui/common/segmented_pill.dart';
 import 'package:dsh_app/ui/plugins/plugins_screen.dart';
 import 'package:dsh_app/ui/providers/providers_page.dart';
 import 'package:dsh_app/ui/shell/sessions_drawer.dart';
@@ -243,9 +242,15 @@ bool _ready(ProviderContainer c, String kind) => switch (kind) {
   _ => c.read(drawerScopeProvider)?.readOnly == false,
 };
 
-ScrollableState _scroll(WidgetTester tester) => tester
-    .stateList<ScrollableState>(find.byType(Scrollable))
-    .firstWhere((s) => s.widget.axisDirection == AxisDirection.down && s.position.maxScrollExtent > 0);
+ScrollableState _scroll(WidgetTester tester) {
+  final models = find.byKey(const ValueKey('model-list'));
+  if (models.evaluate().isNotEmpty) {
+    return tester.state<ScrollableState>(find.descendant(of: models, matching: find.byType(Scrollable)).first);
+  }
+  return tester
+      .stateList<ScrollableState>(find.byType(Scrollable))
+      .firstWhere((s) => s.widget.axisDirection == AxisDirection.down && s.position.maxScrollExtent > 0);
+}
 
 void main() {
   _RealHttpBinding();
@@ -362,9 +367,8 @@ void main() {
       if (kind == 'models') {
         await tester.tap(find.text('A P Model 0'));
         expect(clicked, 0);
-        await tester.tap(find.text('Secondary'));
-        await tester.pump(const Duration(milliseconds: 200));
-        expect(tester.widget<SegmentedPill<String>>(find.byType(SegmentedPill<String>).first).selected, 'q');
+        expect(find.text('A Q Model 0'), findsOneWidget, reason: 'all cached providers remain browsable');
+        expect(find.text('Secondary'), findsNothing, reason: 'provider selection follows an explicit model choice');
       } else if (kind == 'plugins') {
         await tester.tap(find.byTooltip(appL10n.pluginsRefresh));
         await tester.pump();
