@@ -14,6 +14,7 @@ import 'package:dsh_app/state/sessions_state.dart';
 import 'package:dsh_app/state/settings_state.dart';
 import 'package:dsh_app/state/subscriptions_state.dart';
 import 'package:dsh_app/state/workspaces_state.dart';
+import 'package:dsh_app/ui/chat/model_picker_entries.dart';
 import 'package:dsh_app/ui/chat/model_sheet.dart';
 import 'package:dsh_app/ui/common/list_page_row.dart';
 import 'package:dsh_app/ui/common/segmented_pill.dart';
@@ -53,9 +54,15 @@ List<Override> _chrome() => [
   marketIndexFetcherProvider.overrideWithValue((uri) async => parseMarketIndex(sampleIndex, uri)),
 ];
 
-ScrollableState _scroll(WidgetTester tester) => tester
-    .stateList<ScrollableState>(find.byType(Scrollable))
-    .firstWhere((s) => s.widget.axisDirection == AxisDirection.down && s.position.maxScrollExtent > 0);
+ScrollableState _scroll(WidgetTester tester) {
+  final models = find.byKey(const ValueKey('model-list'));
+  if (models.evaluate().isNotEmpty) {
+    return tester.state<ScrollableState>(find.descendant(of: models, matching: find.byType(Scrollable)).first);
+  }
+  return tester
+      .stateList<ScrollableState>(find.byType(Scrollable))
+      .firstWhere((s) => s.widget.axisDirection == AxisDirection.down && s.position.maxScrollExtent > 0);
+}
 
 Finder _scrollFinder(ScrollableState scroll) => find.byWidgetPredicate((widget) => identical(widget, scroll.widget));
 
@@ -78,7 +85,7 @@ void _measure(String page, WidgetTester tester, DateTime start, ScrollableState 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  testWidgets('model page keeps filter and scroll identity through a 3-second refresh', (tester) async {
+  testWidgets('model page keeps choices and scroll identity through a 3-second refresh', (tester) async {
     usePhoneView(tester);
     final host = ListHost('A');
     addTearDown(host.client.close);
@@ -87,6 +94,7 @@ void main() {
       'id': 'q',
       'name': 'Secondary',
       'models': [
+        {'id': 'q-A-0', 'name': 'A Model 0', 'description': 'Description'},
         for (var i = 0; i < 40; i++) {'id': 'q-$i', 'name': 'Q Model $i', 'description': 'Description'},
       ],
     });
@@ -100,7 +108,11 @@ void main() {
             return Scaffold(
               body: Center(
                 child: TextButton(
-                  onPressed: () => showModelSheet(context, current: null, onSelected: (_) => picks++),
+                  onPressed: () => showModelSheet(
+                    context,
+                    current: const ModelSelection(provider: 'p', model: 'A-0'),
+                    onSelected: (_) => picks++,
+                  ),
                   child: const Text('open'),
                 ),
               ),
@@ -115,6 +127,10 @@ void main() {
     await tester.pumpAndSettle();
     final c = ProviderScope.containerOf(tester.element(find.byType(Consumer).first));
     final scroll = _scroll(tester);
+    final selectedKey = const ValueKey('p\u0000A-0');
+    final grid = tester.widget<ModelCardGrid<ModelPickerEntry>>(find.byType(ModelCardGrid<ModelPickerEntry>));
+    final oldProviderPick = tester.widget<SegmentedPill<String>>(find.byType(SegmentedPill<String>).first).onChanged!;
+    expect(grid.selected, selectedKey);
     host.paused.add('models');
     c.invalidate(modelCatalogProvider);
     c.read(modelCatalogProvider.future);
@@ -125,11 +141,16 @@ void main() {
     expect(find.text('A Model 0'), findsOneWidget);
     expect(find.textContaining('更新中'), findsOneWidget);
     await tester.tap(find.text('A Model 0'));
-    expect(picks, 0, reason: 'stale display rows do not select a model');
+    oldProviderPick('q');
+    grid.onPick!(grid.entries.last.value);
+    expect(picks, 0, reason: 'stale rows and callbacks do not select a route');
     await tester.tap(find.text('Secondary'));
     await tester.pump(const Duration(milliseconds: 250));
     final pill = tester.widget<SegmentedPill<String>>(find.byType(SegmentedPill<String>).first);
-    expect(pill.selected, 'q');
+    expect(pill.selected, 'p');
+    expect(pill.onChanged, isNull, reason: 'cached providers are not selection authority');
+    expect(find.text('Q Model 0'), findsOneWidget, reason: 'models are no longer provider-filtered');
+    expect(picks, 0);
     final before = scroll.position.pixels;
     await tester.drag(_scrollFinder(scroll), const Offset(0, -300));
     await tester.pump(const Duration(milliseconds: 200));
@@ -142,10 +163,95 @@ void main() {
     await tester.pumpAndSettle();
     expect(_scroll(tester), same(scroll));
     expect(scroll.position.pixels, closeTo(held, 0.01));
-    expect(tester.widget<SegmentedPill<String>>(find.byType(SegmentedPill<String>).first).selected, 'q');
+    final readyPill = tester.widget<SegmentedPill<String>>(find.byType(SegmentedPill<String>).first);
+    expect(readyPill.selected, 'p');
+    expect(readyPill.onChanged, isNotNull);
     expect(c.read(modelListViewProvider).readOnly, isFalse);
     await tester.pumpWidget(const SizedBox());
   });
+
+  for (final recovered in [false, true]) {
+    testWidgets('official catalog retry keeps model scroll and route (recovered=$recovered)', (tester) async {
+      usePhoneView(tester);
+      final host = ListHost('A');
+      addTearDown(host.client.close);
+      Map<String, Object?> response({required bool unavailable}) => {
+        ...ListHost.models('A', count: 40),
+        'failures': [
+          if (unavailable)
+            {
+              'id': Subscription.chatgptOfficial.wire,
+              'name': 'OpenAI',
+              'message': 'OpenAI model catalog temporarily unavailable.',
+            },
+        ],
+      };
+      final initial = response(unavailable: !recovered);
+      host.carrier.handlers['models/catalog'] = (_) => host.request('models', initial);
+      final picked = <ModelSelection>[];
+      await tester.pumpWidget(
+        testApp(
+          Consumer(
+            builder: (context, ref, _) {
+              ref.watch(modelCatalogProvider);
+              return Scaffold(
+                body: Center(
+                  child: TextButton(
+                    onPressed: () => showModelSheet(
+                      context,
+                      current: const ModelSelection(provider: 'p', model: 'A-0'),
+                      onSelected: picked.add,
+                    ),
+                    child: const Text('open'),
+                  ),
+                ),
+              );
+            },
+          ),
+          overrides: [...listOverrides(host), ..._chrome()],
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      final c = ProviderScope.containerOf(tester.element(find.byType(Consumer).first));
+      final list = find.byKey(const ValueKey('model-list'));
+      final scroll = _scroll(tester);
+      final position = scroll.position;
+      await tester.drag(list, const Offset(0, -250));
+      await tester.pumpAndSettle();
+      final held = position.pixels;
+      expect(held, greaterThan(0));
+      expect(find.textContaining('OpenAI ·'), recovered ? findsNothing : findsOneWidget);
+      host.paused.add('models');
+      if (recovered) {
+        c.invalidate(modelCatalogProvider);
+        c.read(modelCatalogProvider.future);
+      } else {
+        await tester.tap(find.textContaining('OpenAI ·'));
+      }
+      await tester.pump();
+      final waiting = host.requests['models']!.single;
+      expect(c.read(modelListViewProvider).readOnly, isTrue);
+      expect(find.textContaining('OpenAI ·'), findsNothing);
+      expect(_scroll(tester), same(scroll));
+      expect(scroll.position, same(position));
+      expect(position.pixels, closeTo(held, 0.01));
+      waiting.complete(response(unavailable: recovered));
+      await tester.pumpAndSettle();
+      expect(c.read(modelListViewProvider).readOnly, isFalse);
+      expect(find.textContaining('OpenAI ·'), recovered ? findsOneWidget : findsNothing);
+      expect(_scroll(tester), same(scroll));
+      expect(scroll.position, same(position));
+      expect(position.pixels, closeTo(held, 0.01));
+      expect(picked, isEmpty, reason: 'catalog refresh never chooses a route');
+      expect(find.text('Provider'), findsOneWidget);
+      final grid = tester.widget<ModelCardGrid<ModelPickerEntry>>(find.byType(ModelCardGrid<ModelPickerEntry>));
+      expect(grid.selected, const ValueKey('p\u0000A-0'));
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
 
   testWidgets('complete PluginsScreen shows cache offline and during a new client 3-second read', (tester) async {
     usePhoneView(tester);

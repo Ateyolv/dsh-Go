@@ -150,7 +150,7 @@ class GlassSurface extends StatelessWidget {
     final textDirection = Directionality.maybeOf(context);
     return (
       shape: _shapeFor(themeStyle, textDirection),
-      style: s,
+      style: AppMotion.flatRendering(context) ? s.copyWith(rim: Colors.transparent, shadows: const []) : s,
       direction: textDirection,
       fill: fill,
       filter: useBlur ? _filterFor(s.blurs ? s.blurSigma : 14, s.saturation) : null,
@@ -201,8 +201,8 @@ class GlassSurface extends StatelessWidget {
       content = _clip(content, shape);
     }
 
-    if (finish.shadow case final painter?) {
-      content = CustomPaint(painter: painter, child: content);
+    if ((style ?? DshSurfaces.of(context).glass(tier)).shadows.isNotEmpty) {
+      content = CustomPaint(painter: finish.shadow, child: content);
     }
     if (tappable && !useBlur) {
       content = Pressable(behavior: HitTestBehavior.translucent, child: content);
@@ -218,7 +218,10 @@ class GlassSurface extends StatelessWidget {
     if (shape is RoundedSuperellipseBorder) {
       return ClipRSuperellipse(borderRadius: shape.borderRadius, child: child);
     }
-    return ClipPath(clipper: ShapeBorderClipper(shape: shape), child: child);
+    return ClipPath(
+      clipper: ShapeBorderClipper(shape: shape),
+      child: child,
+    );
   }
 
   static final _filters = <(double, double), ImageFilterConfig>{};
@@ -231,10 +234,7 @@ class GlassSurface extends StatelessWidget {
     final blur = ImageFilterConfig.blur(sigmaX: sigma, sigmaY: sigma, bounded: true);
     final config = saturation == 1
         ? blur
-        : ImageFilterConfig.compose(
-            outer: ImageFilterConfig(ColorFilter.matrix(_saturate(saturation))),
-            inner: blur,
-          );
+        : ImageFilterConfig.compose(outer: ImageFilterConfig(ColorFilter.matrix(_saturate(saturation))), inner: blur);
     return _filters[key] = config;
   }
 
@@ -403,9 +403,7 @@ class _SlidingGlassState extends State<SlidingGlass> with SingleTickerProviderSt
   );
 
   bool get _atRest =>
-      widget.motion.value == 1 &&
-      widget.motion.status != AnimationStatus.reverse &&
-      (widget.held?.value ?? 0) == 0;
+      widget.motion.value == 1 && widget.motion.status != AnimationStatus.reverse && (widget.held?.value ?? 0) == 0;
 
   bool _instant(BuildContext context) =>
       AppMotion.reduced(context) ||

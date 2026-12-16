@@ -7,6 +7,7 @@ import '../../l10n/l10n.dart';
 import '../terminal/terminal_palette.dart';
 import '../theme/app_icons.dart';
 import '../theme/theme.dart';
+import '../common/decorative_shader_mask.dart';
 import '../common/brief_notice.dart';
 
 export '../../diagnostics/ansi.dart';
@@ -174,7 +175,7 @@ class TerminalCard extends StatelessWidget {
               ),
             Expanded(
               // Lines scrolled up melt into the title row instead of being cut.
-              child: ShaderMask(
+              child: DecorativeShaderMask(
                 blendMode: BlendMode.dstIn,
                 shaderCallback: (rect) => const LinearGradient(
                   begin: Alignment.topCenter,

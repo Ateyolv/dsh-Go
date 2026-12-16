@@ -2,12 +2,25 @@ import 'package:flutter/material.dart';
 
 import '../theme/theme.dart';
 
+/// Lets [AppPage] measure the headline of a [PageHero].
+class PageHeroTitleScope extends InheritedWidget {
+  const PageHeroTitleScope({super.key, required this.titleKey, required super.child});
+
+  final GlobalKey titleKey;
+
+  static GlobalKey? maybeOf(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<PageHeroTitleScope>()?.titleKey;
+
+  @override
+  bool updateShouldNotify(PageHeroTitleScope oldWidget) => false;
+}
+
 /// Header of a detail page (skeleton B): a graphic, the title (two lines at
 /// most), one line of status, and two or three figures underneath.
 ///
 /// ```dart
 /// AppPage(
-///   title: '引擎',                       // shown in the bar once the hero is gone
+///   title: '引擎',                       // shown in the bar as the headline scrolls away
 ///   hero: PageHero(
 ///     leading: EngineRing(...),
 ///     title: '本机引擎',
@@ -69,6 +82,7 @@ class PageHero extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Semantics(
+                      key: PageHeroTitleScope.maybeOf(context),
                       header: true,
                       child: Text(
                         title,
