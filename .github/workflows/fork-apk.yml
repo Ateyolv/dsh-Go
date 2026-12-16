@@ -66,6 +66,16 @@ jobs:
               settings.pluginManagement.repositories.gradlePluginPortal()
               flutterCentral(settings.dependencyResolutionManagement.repositories)
           }
+          gradle.beforeProject { project ->
+              project.buildscript.repositories.maven {
+                  name = 'OrbitBuildscriptCentral'
+                  url = 'https://maven-central.storage-download.googleapis.com/maven2'
+              }
+              project.buildscript.repositories.maven {
+                  name = 'OrbitBuildscriptGoogle'
+                  url = 'https://maven.aliyun.com/repository/google'
+              }
+          }
           GRADLE
       - &prepare
         name: Generate Orbit assets and localization in this checkout
