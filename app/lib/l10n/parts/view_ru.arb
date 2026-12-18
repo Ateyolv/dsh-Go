@@ -227,6 +227,7 @@
   "viewScheduleSingleLabel": "Автоматизация: {title}",
   "viewScheduleCountLabel": "{count, plural, one{{count} автоматизация} few{{count} автоматизации} many{{count} автоматизаций} other{{count} автоматизации}}",
   "viewModelSelect": "Выбрать модель",
+  "viewModelProvider": "Провайдер",
   "viewModelThinkingOff": "Выкл.",
   "viewModelThinkingMinimal": "Минимальный",
   "viewModelThinkingLow": "Низкий",
