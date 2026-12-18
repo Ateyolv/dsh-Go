@@ -1,0 +1,278 @@
+name: Ateyolv Orbit Android
+
+on:
+  push:
+    branches: [release/orbit-2.1.0]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: orbit-android-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  FLUTTER_VERSION: '3.47.7'
+  NDK_VERSION: '28.2.13676358'
+  TZ: Asia/Shanghai
+  DSH_MAVEN_MIRRORS: '1'
+  VERSION: '2.1.0'
+  BUILD_NUMBER: '126121823'
+  APK: ateyolv-orbit-2.1.0-arm64.apk
+  CERT: 44557f5e7a0c6b3d3dccf3d95e6633d4fd9613bfc0482f3fa6163b8c683affed
+
+jobs:
+  verify:
+    name: Check Orbit UI and Android resources
+    if: github.repository == 'Ateyolv/dsh-Go' && github.ref == 'refs/heads/release/orbit-2.1.0'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      NOTO_CJK_VERSION: 1:20230817+repack1-3
+      NOTO_EMOJI_VERSION: v2.051
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - &java
+        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad
+        with:
+          distribution: temurin
+          java-version: '17'
+      - &flutter
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - &kotlin-repositories
+        name: Resolve Flutter build dependencies through Maven Central's GCS mirror
+        run: |
+          set -euo pipefail
+          mkdir -p "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
+          cat > "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d/orbit-kotlin-maven.gradle" <<'GRADLE'
+          gradle.beforeSettings { settings ->
+              def flutterGradle = new File(System.getenv('FLUTTER_ROOT'), 'packages/flutter_tools/gradle')
+              if (settings.settingsDir.canonicalFile != flutterGradle.canonicalFile) return
+              def flutterCentral = { repositories ->
+                  repositories.maven {
+                      name = 'OrbitFlutterCentral'
+                      url = 'https://maven-central.storage-download.googleapis.com/maven2'
+                  }
+              }
+              flutterCentral(settings.pluginManagement.repositories)
+              settings.pluginManagement.repositories.gradlePluginPortal()
+              flutterCentral(settings.dependencyResolutionManagement.repositories)
+          }
+          gradle.beforeProject { project ->
+              project.buildscript.repositories.maven {
+                  name = 'OrbitBuildscriptCentral'
+                  url = 'https://maven-central.storage-download.googleapis.com/maven2'
+              }
+              project.buildscript.repositories.maven {
+                  name = 'OrbitBuildscriptGoogle'
+                  url = 'https://maven.aliyun.com/repository/google'
+              }
+          }
+          GRADLE
+      - &prepare
+        name: Generate Orbit assets and localization in this checkout
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/orbit-env"
+          "$RUNNER_TEMP/orbit-env/bin/pip" install -q Pillow==13.0.0
+          "$RUNNER_TEMP/orbit-env/bin/python" -B app/tool/orbit_release.py
+          cd app
+          flutter precache --universal
+          flutter pub get --enforce-lockfile
+          flutter gen-l10n
+          printf 'sdk.dir=%s\nflutter.sdk=%s\n' "$ANDROID_HOME" "$FLUTTER_ROOT" > android/local.properties
+          sed -i 's#mirrors.cloud.tencent.com/gradle/#services.gradle.org/distributions/#' android/gradle/wrapper/gradle-wrapper.properties
+      - name: Analyze the release checkout
+        working-directory: app
+        run: flutter analyze --no-pub
+      - id: fonts
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ~/test-fonts
+          key: test-fonts-${{ env.NOTO_CJK_VERSION }}-${{ env.NOTO_EMOJI_VERSION }}
+      - name: Ensure CJK test fonts are present
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/test-fonts"
+          if [[ ! -s "$HOME/test-fonts/NotoSansCJK-Light.ttc" ]]; then
+            sudo apt-get update -q
+            apt-get download fonts-noto-cjk="$NOTO_CJK_VERSION" fonts-noto-cjk-extra="$NOTO_CJK_VERSION"
+            for deb in fonts-noto-cjk*.deb; do dpkg-deb -x "$deb" unpacked; done
+            cp unpacked/usr/share/fonts/opentype/noto/NotoSansCJK-{Regular,Bold,Light}.ttc "$HOME/test-fonts/"
+          fi
+          echo "DSH_TEST_FONT_DIR=$HOME/test-fonts" >> "$GITHUB_ENV"
+      - name: Test release updates, launcher, pets, model selection and scrolling
+        working-directory: app
+        run: |
+          set -euo pipefail
+          flutter test --no-pub --reporter github --concurrency=3 --dart-define=DSH_FORK_UPDATES_DISABLED=true \
+            test/update/mirror_config_test.dart test/pets/pet_pack_test.dart \
+            test/launch/launch_colors_test.dart test/launch/launch_cold_test.dart test/launch/launch_overlay_test.dart \
+            test/chat/model_picker_entries_test.dart test/engine_settings/new_chat_defaults_test.dart \
+            test/common/page_frame_test.dart test/settings/settings_hub_rebuild_test.dart \
+            test/companion/companion_log_test.dart \
+            test/performance/refresh_rate_test.dart test/wallpaper/backdrop_flat_rendering_test.dart
+          flutter test --no-pub --reporter github test/pets/pet_parts_test.dart \
+            --name 'three choices with names|choosing: the pet'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
+        with:
+          gradle-version: '9.3.1'
+      - name: Test actual release launcher names, aliases and resources
+        working-directory: app/android
+        run: |
+          gradle --stacktrace :app:testArm64DebugUnitTest -x :app:compileFlutterBuildArm64Debug \
+            --tests '*.LauncherManifestTest' --tests '*.PictureShortcutsTest'
+
+  build:
+    name: Build ARM64 and verify packaged artwork
+    needs: verify
+    if: github.repository == 'Ateyolv/dsh-Go' && github.ref == 'refs/heads/release/orbit-2.1.0'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 110
+    env:
+      GRADLE_OPTS: -Xmx2560m -XX:MaxMetaspaceSize=768m -XX:ReservedCodeCacheSize=256m -Dorg.gradle.daemon=false -Dorg.gradle.vfs.watch=false -Dorg.gradle.workers.max=2
+    outputs:
+      digest: ${{ steps.input.outputs.digest }}
+    steps:
+      - *checkout
+      - *java
+      - *flutter
+      - *kotlin-repositories
+      - name: Install Android SDK and NDK
+        run: |
+          set -euo pipefail
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdk" --licenses >/dev/null || true
+          "$sdk" --install 'platforms;android-36' 'build-tools;36.0.0' "ndk;$NDK_VERSION"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+      - *prepare
+      - name: Build pinned runtime and verify bundle
+        run: |
+          set -euo pipefail
+          python3 -I runtime/tests/test_patch_dsh.py
+          bash runtime/build-runtime.sh arm64-v8a
+          python3 -I tooling/check_runtime_bundle.py arm64
+      - id: input
+        name: Compile app and verify Orbit assets and ABI
+        run: |
+          set -euo pipefail
+          test ! -e app/android/key.properties
+          tooling/build-apk.sh --keep-daemon --no-companion --no-star --flavor arm64 \
+            --build-name "$VERSION" --build-number "$BUILD_NUMBER" -- --dart-define=DSH_FORK_UPDATES_DISABLED=true
+          apk=app/build/app/outputs/flutter-apk/app-arm64-release.apk
+          python3 -I app/tool/orbit_release.py "$apk"
+          echo "digest=$(sha256sum "$apk" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: orbit-signing-input
+          path: app/build/app/outputs/flutter-apk/app-arm64-release.apk
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
+  sign:
+    name: Sign and verify the original application ID
+    needs: [verify, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    environment: orbit-android
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: orbit-signing-input
+          path: input
+      - name: Check input digest and Android build tools
+        env:
+          EXPECTED: ${{ needs.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          printf '%s  input/app-arm64-release.apk\n' "$EXPECTED" | sha256sum --check
+          if [[ ! -x "$ANDROID_HOME/build-tools/36.0.0/apksigner" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'build-tools;36.0.0'
+          fi
+      - name: Sign in an isolated runner
+        shell: python
+        env:
+          SIGNING: ${{ secrets.ORBIT_ANDROID_SIGNING_V1 }}
+        run: |
+          import base64, json, os, pathlib, subprocess, tempfile
+          os.umask(0o077)
+          signing = json.loads(os.environ.pop('SIGNING'))
+          tools = pathlib.Path(os.environ['ANDROID_HOME']) / 'build-tools/36.0.0'
+          output = pathlib.Path('output')
+          output.mkdir()
+          with tempfile.TemporaryDirectory(dir=os.environ['RUNNER_TEMP']) as directory:
+              key = pathlib.Path(directory) / 'orbit.p12'
+              key.write_bytes(base64.b64decode(signing['store'], validate=True))
+              subprocess.run([tools / 'apksigner', 'sign', '--ks', key, '--ks-type', 'PKCS12',
+                              '--ks-key-alias', 'orbit', '--ks-pass', 'env:ORBIT_PASS', '--min-sdk-version', '21',
+                              '--v1-signing-enabled', 'true', '--v2-signing-enabled', 'true',
+                              '--v3-signing-enabled', 'true', '--v4-signing-enabled', 'false',
+                              '--out', output / os.environ['APK'], 'input/app-arm64-release.apk'],
+                             env={**os.environ, 'ORBIT_PASS': signing['password']}, check=True)
+      - name: Check package, version, label, signatures and SHA-256
+        working-directory: output
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          "$tools/apksigner" verify --verbose --print-certs --min-sdk-version 21 "$APK" > "$RUNNER_TEMP/signature.txt"
+          python3 - <<'PY'
+          import os, pathlib, re, subprocess
+          env = os.environ
+          report = (pathlib.Path(env['RUNNER_TEMP']) / 'signature.txt').read_text()
+          for v in (1, 2, 3):
+              assert re.search(rf'^Verified using v{v} scheme .*: true$', report, re.M), v
+          assert re.findall(r'^Signer #\d+ certificate SHA-256 digest: ([a-f0-9]+)$', report, re.M) == [env['CERT']]
+          print('Verified v1/v2/v3, certificate SHA-256', env['CERT'])
+          tool = pathlib.Path(env['ANDROID_HOME']) / 'build-tools/36.0.0/aapt2'
+          info = subprocess.check_output([tool, 'dump', 'badging', env['APK']], text=True)
+          package = next(s for s in info.splitlines() if s.startswith('package:'))
+          attrs = dict(re.findall(r"([A-Za-z]+)='([^']*)'", package))
+          assert attrs['name'] == 'io.github.ccch1mneyyy.dsh_app', attrs
+          assert attrs['versionName'] == env['VERSION'] and attrs['versionCode'] == env['BUILD_NUMBER'], attrs
+          assert "application-label:'Ateyolv Orbit'" in info or "application: label='Ateyolv Orbit'" in info
+          print(package)
+          print('Application label: Ateyolv Orbit')
+          PY
+          sha256sum "$APK" | tee SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: orbit-signed-arm64
+          path: |
+            output/${{ env.APK }}
+            output/SHA256SUMS
+          compression-level: 0
+          retention-days: 14
+          if-no-files-found: error
+
+  draft:
+    name: Stage a draft on the fork
+    needs: sign
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: orbit-signed-arm64
+      - name: Upload for review before publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sha256sum --check SHA256SUMS
+          gh release create orbit-v2.1.0 "$APK" SHA256SUMS --draft --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title 'Ateyolv Orbit 2.1.0 · Android ARM64' \
+            --notes "Independent Android build of $GITHUB_REPOSITORY at $GITHUB_SHA."

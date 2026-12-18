@@ -46,8 +46,18 @@ void main() {
       expect([for (final e in endpoints) e.url.host], isNot(contains('go.chimneys.ai')));
     });
 
+    test('the fork can disable every automatic update endpoint', () {
+      const sources = UpdateSources(useGithubApi: false, mirrors: []);
+      expect(sources.metadataEndpoints(), isEmpty);
+    });
+
     test('the shipped configuration (no token in tests) is the same', () {
       final shipped = defaultUpdateSources();
+      if (const bool.fromEnvironment('DSH_FORK_UPDATES_DISABLED')) {
+        expect(shipped.metadataEndpoints(), isEmpty);
+        expect(shipped.mirrors, isEmpty);
+        return;
+      }
       expect(shipped.channel, isNull);
       expect(shipped.feed.toString(), _dlFeed);
       expect(shipped.metadataEndpoints().map((e) => e.id), sources.metadataEndpoints().map((e) => e.id));
