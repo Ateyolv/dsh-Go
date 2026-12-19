@@ -117,7 +117,7 @@ jobs:
           flutter test --no-pub --reporter github --concurrency=3 --dart-define=DSH_FORK_UPDATES_DISABLED=true \
             test/update/mirror_config_test.dart test/pets/pet_pack_test.dart \
             test/launch/launch_colors_test.dart test/launch/launch_cold_test.dart test/launch/launch_overlay_test.dart \
-            test/engine_settings/new_chat_defaults_test.dart \
+            test/engine_settings/new_chat_defaults_test.dart test/chat/model_sheet_test.dart \
             test/common/page_frame_test.dart test/settings/settings_hub_rebuild_test.dart \
             test/companion/companion_log_test.dart \
             test/performance/refresh_rate_test.dart test/wallpaper/backdrop_flat_rendering_test.dart
