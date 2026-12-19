@@ -110,16 +110,6 @@ jobs:
             cp unpacked/usr/share/fonts/opentype/noto/NotoSansCJK-{Regular,Bold,Light}.ttc "$HOME/test-fonts/"
           fi
           echo "DSH_TEST_FONT_DIR=$HOME/test-fonts" >> "$GITHUB_ENV"
-      - name: Generate proposed model sheet golden files for review
-        working-directory: app
-        run: flutter test --no-pub --update-goldens test/chat/model_sheet_test.dart
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: model-sheet-golden-review
-          path: app/test/chat/goldens/model_sheet*.png
-          compression-level: 0
-          retention-days: 1
-          if-no-files-found: error
       - name: Test release updates, launcher, pets, model selection and scrolling
         working-directory: app
         run: |
