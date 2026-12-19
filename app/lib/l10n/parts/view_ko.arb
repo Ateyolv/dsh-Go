@@ -227,7 +227,6 @@
   "viewScheduleSingleLabel": "자동화 작업: {title}",
   "viewScheduleCountLabel": "자동화 작업 {count}개",
   "viewModelSelect": "모델 선택",
-  "viewModelProvider": "제공업체",
   "viewModelThinkingOff": "끔",
   "viewModelThinkingMinimal": "최소",
   "viewModelThinkingLow": "낮음",

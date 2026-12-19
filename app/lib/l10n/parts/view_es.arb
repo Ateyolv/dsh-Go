@@ -227,7 +227,6 @@
   "viewScheduleSingleLabel": "Automatización: {title}",
   "viewScheduleCountLabel": "{count, plural, one{1 automatización} other{{count} automatizaciones}}",
   "viewModelSelect": "Elegir modelo",
-  "viewModelProvider": "Proveedor",
   "viewModelThinkingOff": "Desactivado",
   "viewModelThinkingMinimal": "Mínimo",
   "viewModelThinkingLow": "Bajo",

@@ -227,7 +227,6 @@
   "viewScheduleSingleLabel": "自動化タスク：{title}",
   "viewScheduleCountLabel": "{count}件の自動化タスク",
   "viewModelSelect": "モデルを選択",
-  "viewModelProvider": "プロバイダー",
   "viewModelThinkingOff": "オフ",
   "viewModelThinkingMinimal": "最小",
   "viewModelThinkingLow": "低",
