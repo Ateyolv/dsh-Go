@@ -3,6 +3,7 @@ import 'package:dsh_app/companion/companion_reply.dart';
 import 'package:dsh_app/l10n/gen/app_localizations.dart';
 import 'package:dsh_app/state/app_notes.dart';
 import 'package:dsh_app/state/artifacts.dart';
+import 'package:dsh_app/ui/common/decorative_shader_mask.dart';
 import 'package:dsh_app/ui/companion/companion_chrome.dart';
 import 'package:dsh_app/ui/chat/tool_view.dart';
 import 'package:dsh_app/ui/companion/companion_log.dart';
@@ -1162,15 +1163,15 @@ void main() {
     expect(find.text('没有找到相关的记录。'), findsOneWidget);
   });
 
-  testWidgets('half and full log avoid full-list ShaderMask saveLayer while page veil keeps it', (tester) async {
+  testWidgets('half and full log avoid full-list mask while page veil keeps its decorative mask', (tester) async {
     const entries = [CompanionLogEntry.you('早安'), CompanionLogEntry.her('早安呀。')];
     for (final layout in [CompanionLogLayout.half, CompanionLogLayout.full]) {
       await tester.pumpWidget(room(entries, layout: layout));
       await tester.pumpAndSettle();
-      expect(find.byType(ShaderMask), findsNothing, reason: '$layout uses zero-saveLayer top gradient overlay');
+      expect(find.byType(DecorativeShaderMask), findsNothing, reason: '$layout uses zero-saveLayer top gradient overlay');
     }
     await tester.pumpWidget(room(entries, layout: CompanionLogLayout.page));
     await tester.pumpAndSettle();
-    expect(find.byType(ShaderMask), findsOneWidget);
+    expect(find.byType(DecorativeShaderMask), findsOneWidget);
   });
 }
