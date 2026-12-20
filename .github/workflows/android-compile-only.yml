@@ -28,7 +28,6 @@ jobs:
     timeout-minutes: 180
     env:
       ANDROID_NDK_VERSION: 28.2.13676358
-      PUB_HOSTED_URL: https://pub.flutter-io.cn
       GRADLE_OPTS: -Xmx2560m -XX:MaxMetaspaceSize=768m -XX:ReservedCodeCacheSize=256m -Dorg.gradle.daemon=false -Dorg.gradle.vfs.watch=false -Dorg.gradle.workers.max=2
     steps:
       - name: Checkout requested source SHA
