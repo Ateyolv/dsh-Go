@@ -298,7 +298,9 @@ mixin _Following<T extends StatefulWidget> on State<T>, TickerProvider {
     // Dismiss the keyboard only for this list's own drag and a focused text
     // input in its scope. SelectionArea also takes focus, but losing it clears
     // the message's selection.
-    if (n is ScrollUpdateNotification && n.dragDetails != null && FocusScope.of(context).hasFocus) {
+    if (n is ScrollUpdateNotification &&
+        n.dragDetails != null &&
+        FocusScope.of(context, createDependency: false).hasFocus) {
       final focus = FocusManager.instance.primaryFocus;
       final focusContext = focus?.context;
       if (focusContext != null && focusContext.mounted) {

@@ -1,3 +1,5 @@
+import 'dart:ui' show SemanticsRole;
+
 import 'package:dsh_app/pets/pet_signals.dart';
 import 'package:dsh_app/state/chat_state.dart';
 import 'package:dsh_app/ui/chat/chat_list.dart';
@@ -257,6 +259,19 @@ void main() {
     final spinner = tester.getRect(find.byType(CircularProgressIndicator));
     expect(spinner.center.dy, closeTo(_expectedTop(tester) + 24, 0.5));
     expect(_position(tester).maxScrollExtent, _position(tester).minScrollExtent);
+  });
+
+  testWidgets('reduced motion keeps the history spinner visible without scheduling frames', (tester) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await _open(
+      tester,
+      ChatState(loading: false, loadingOlder: true, hasMoreHistory: true, items: [_user(1, 'First prompt')]),
+    );
+    final spinner = find.byWidgetPredicate((w) => w is Semantics && w.properties.role == SemanticsRole.loadingSpinner);
+    expect(tester.getSize(spinner), const Size.square(16));
+    expect(_firstTop(tester), closeTo(_expectedTop(tester) + 48, 0.5));
+    expect(tester.binding.hasScheduledFrame, isFalse);
   });
 
   testWidgets('pet headroom preserves short alignment and reserves room below long content', (tester) async {

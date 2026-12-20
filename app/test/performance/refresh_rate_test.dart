@@ -398,25 +398,57 @@ void main() {
       await tester.pump();
       expect(calls, ['setRefreshRateMode auto', 'setRefreshRateMode max']);
     });
+  });
 
-    testWidgets('leaving max for auto starts inactive, as the native side does', (tester) async {
+  for (final os in ['android', 'ohos']) {
+    testWidgets('$os requires consecutive frames before boosting from cold start', (tester) async {
+      RefreshRateService.operatingSystem = os;
       final calls = record();
       final service = RefreshRateService.instance;
       service.start();
-      frames(10, cadence, from: blink);
-      await service.setMode(RefreshRateMode.max);
-      await service.setMode(RefreshRateMode.auto);
+      service.frameForTest(const Duration(milliseconds: 8));
+      service.frameForTest(const Duration(milliseconds: 16));
       await tester.pump();
-      expect(calls, [
-        'setRefreshRateMode auto',
-        'setFrameActive true',
-        'setRefreshRateMode max',
-        'setRefreshRateMode auto',
-      ]);
+      expect(calls, ['setRefreshRateMode auto']);
+
+      service.frameForTest(const Duration(milliseconds: 24));
+      await tester.pump();
+      expect(calls, ['setRefreshRateMode auto', 'setFrameActive true']);
       await tester.pump(RefreshRateService.idleAfter);
-      expect(calls.length, 4);
+      expect(calls.last, 'setFrameActive false');
     });
-  });
+  }
+
+  for (final os in ['android', 'ohos']) {
+    for (final mode in [RefreshRateMode.system, RefreshRateMode.max]) {
+      testWidgets('$os releases active frames on auto → ${mode.name} → auto', (tester) async {
+        RefreshRateService.operatingSystem = os;
+        final calls = record();
+        final service = RefreshRateService.instance;
+        service.start();
+        var at = await play(tester, RefreshRateService.motionFrames + 1, cadence, from: blink);
+        await service.setMode(mode);
+        await service.setMode(RefreshRateMode.auto);
+        expect(calls, [
+          'setRefreshRateMode auto',
+          'setFrameActive true',
+          'setRefreshRateMode ${mode.name}',
+          'setFrameActive false',
+          'setRefreshRateMode auto',
+        ]);
+
+        // A gap across a mode switch must not count towards a new burst.
+        calls.clear();
+        at = await play(tester, RefreshRateService.motionFrames, cadence, from: at);
+        await tester.pump(RefreshRateService.idleAfter);
+        expect(calls, isEmpty);
+
+        await play(tester, RefreshRateService.motionFrames + 1, cadence, from: at + RefreshRateService.idleAfter);
+        await tester.pump(RefreshRateService.idleAfter);
+        expect(calls, ['setFrameActive true', 'setFrameActive false']);
+      });
+    }
+  }
 
   group('frame cache', () {
     /// A channel that only records; the OS is the provider's, as the app reads it.

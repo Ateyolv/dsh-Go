@@ -33,6 +33,7 @@ import '../chat/widgets/artifact_card.dart' show ArtifactCard;
 import '../chat/widgets/tool_images.dart' show ToolImages;
 import '../common/edge_fade.dart';
 import '../common/expand_reveal.dart';
+import '../common/decorative_shader_mask.dart';
 import '../common/pressable.dart';
 import '../theme/app_icons.dart';
 import '../theme/glass.dart';
@@ -238,7 +239,10 @@ List<CompanionLogEntry> companionLogFromChat(
   final out = <CompanionLogEntry>[];
   // A late host append can carry an earlier speaking time than its predecessor.
   final start = olderToCome
-      ? items.map(_timeOf).nonNulls.fold<DateTime?>(null, (first, at) => first == null || at.isBefore(first) ? at : first)
+      ? items
+            .map(_timeOf)
+            .nonNulls
+            .fold<DateTime?>(null, (first, at) => first == null || at.isBefore(first) ? at : first)
       : null;
   // Equal times keep each source's order, with host lines before phone lines.
   final asides = <CompanionLogEntry>[
@@ -259,7 +263,6 @@ List<CompanionLogEntry> companionLogFromChat(
     out.addAll(rooms);
     rooms.clear();
   }
-
   var aside = 0;
   // Files of turns before the earliest one fetched wait for that turn.
   var file = 0;
@@ -373,12 +376,7 @@ CompanionLogEntry? _her(
   // Drawn as Markdown, it keeps its own spacing (a code block's indents): only
   // her marks come out, as in the main chat.
   final markup = companionWithoutMarks(text, streaming: streaming);
-  return CompanionLogEntry.her(
-    _looksRich(markup) ? markup : words,
-    messageId: messageId,
-    at: at,
-    screen: screen,
-  );
+  return CompanionLogEntry.her(_looksRich(markup) ? markup : words, messageId: messageId, at: at, screen: screen);
 }
 
 /// Wraps what of hers the chat would draw (a rich reply, a tool's images) in
@@ -817,7 +815,7 @@ class _CompanionLogState extends State<CompanionLog> {
               ),
             ],
           )
-        : ShaderMask(
+        : DecorativeShaderMask(
             blendMode: BlendMode.dstIn,
             shaderCallback: (rect) => const LinearGradient(
               begin: Alignment.topCenter,
@@ -931,10 +929,7 @@ class _CompanionLogState extends State<CompanionLog> {
                 end: Alignment.bottomCenter,
                 colors:
                     widget.scrim ??
-                    [
-                      topBase.withValues(alpha: blur ? 0.86 : 0.96),
-                      bottomBase.withValues(alpha: blur ? 0.94 : 0.99),
-                    ],
+                    [topBase.withValues(alpha: blur ? 0.86 : 0.96), bottomBase.withValues(alpha: blur ? 0.94 : 0.99)],
               ),
             ),
           ),
@@ -1294,9 +1289,11 @@ class _CompanionLogState extends State<CompanionLog> {
                       padding: EdgeInsets.fromLTRB(24, 12, 24, widget.bottomInset + 12),
                       fold: true,
                       stamps: true,
-                      topFadeColor: Color.lerp(surfaces.backdropTop, surfaces.backdropBottom, 0.2)!.withValues(
-                        alpha: 1,
-                      ),
+                      topFadeColor: Color.lerp(
+                        surfaces.backdropTop,
+                        surfaces.backdropBottom,
+                        0.2,
+                      )!.withValues(alpha: 1),
                     ),
                   ),
                 ],
@@ -1327,11 +1324,7 @@ class _CompanionLogState extends State<CompanionLog> {
             ),
           ),
           const SizedBox(width: 8),
-          _Chip(
-            label: l10n.companionOrbFrameReset,
-            selected: false,
-            onTap: _resetFrame,
-          ),
+          _Chip(label: l10n.companionOrbFrameReset, selected: false, onTap: _resetFrame),
           const SizedBox(width: 8),
           _Chip(label: l10n.companionOrbFrameDone, selected: true, onTap: _stopFraming),
         ],
@@ -1517,8 +1510,7 @@ class _OrbPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_OrbPainter old) =>
-      old.voice != voice || old.rim != rim || old.glow != glow || old.dark != dark;
+  bool shouldRepaint(_OrbPainter old) => old.voice != voice || old.rim != rim || old.glow != glow || old.dark != dark;
 }
 
 /// The half drawer's grip: up opens it all the way, down puts it away.
@@ -1691,7 +1683,10 @@ class _Steps extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      if (!open) ...[Text(l10n.companionLogSteps(steps.length), style: style), const SizedBox(width: 4)],
+                      if (!open) ...[
+                        Text(l10n.companionLogSteps(steps.length), style: style),
+                        const SizedBox(width: 4),
+                      ],
                       AnimatedRotation(
                         turns: open ? 0.5 : 0.0,
                         duration: AppMotion.of(context, AppMotion.quick),
@@ -1710,9 +1705,7 @@ class _Steps extends StatelessWidget {
               padding: const EdgeInsets.only(left: 6, top: 2),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final step in steps) _Narration(entry: step, first: false, images: false),
-                ],
+                children: [for (final step in steps) _Narration(entry: step, first: false, images: false)],
               ),
             ),
           ),
@@ -1897,10 +1890,7 @@ class _LogLine extends StatelessWidget {
         decoration: BoxDecoration(
           color: her ? surfaces.card.fill : surfaces.userBubble,
           borderRadius: bubbleRadius,
-          border: Border.all(
-            color: her ? surfaces.card.hairline : scheme.primary.withValues(alpha: 0.22),
-            width: 0.6,
-          ),
+          border: Border.all(color: her ? surfaces.card.hairline : scheme.primary.withValues(alpha: 0.22), width: 0.6),
         ),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(14, 10, 14, 11),

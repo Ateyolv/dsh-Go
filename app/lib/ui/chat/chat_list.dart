@@ -458,7 +458,8 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
     final previousKeys = _index;
     final previousSplit = _split;
     final hadSplit = _splitChosen;
-    final hadPending = previousRows.any((row) => row is PendingRow);
+    // deriveRows appends all visible pending prompts after every other row.
+    final hadPending = previousRows.lastOrNull is PendingRow;
     final previousOldest = _oldestRowSeq;
     _oldestRowSeq = s.items
         .map(
@@ -495,7 +496,8 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
     // 这一帧没建出来的(在屏幕外)不留到以后:翻回去时不该再播一遍。
     if (_settling.isNotEmpty) _settlePieces(_settling, _rows, _index, _afterFrame);
     _autoAnswered = s.autoAnswered;
-    if (!identical(previousKeys, _index)) {
+    final indexChanged = !identical(previousKeys, _index);
+    if (indexChanged) {
       _markFresh(previousKeys, hadPending: hadPending, loading: s.loading);
     }
 
@@ -573,7 +575,7 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
     if (_pinned) {
       _follow();
     } else {
-      final added = !s.loading && hadSplit
+      final added = indexChanged && !s.loading && hadSplit
           ? _countAddedTrailingRows(
               previousKeys,
               previousRows: previousRows,
@@ -2066,7 +2068,12 @@ class _HistoryHeader extends StatelessWidget {
                             : SizedBox.square(
                                 key: const ValueKey('loading'),
                                 dimension: 16,
-                                child: CircularProgressIndicator(strokeWidth: 1.8, color: primary),
+                                child: AppMotion.reduced(context)
+                                    ? Semantics(
+                                        role: SemanticsRole.loadingSpinner,
+                                        child: QuietArc(size: 16, color: primary),
+                                      )
+                                    : CircularProgressIndicator(strokeWidth: 1.8, color: primary),
                               )
                       : const SizedBox.shrink(key: ValueKey('idle')),
                 ),
