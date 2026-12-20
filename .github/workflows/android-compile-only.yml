@@ -1,0 +1,108 @@
+name: Android APK compile-only
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        description: Exact source commit to compile
+        required: true
+        type: string
+        default: ee96f073a12c79eebd51428f0d7e6c2720dd1fe9
+      build_name:
+        description: Temporary Android versionName for this verification build
+        required: true
+        type: string
+        default: 2.2.0-android-verify.1
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-apk-compile-${{ inputs.source_sha }}
+  cancel-in-progress: false
+
+jobs:
+  android:
+    name: Build ARM64 debug APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      ANDROID_NDK_VERSION: 28.2.13676358
+      PUB_HOSTED_URL: https://pub.flutter-io.cn
+      GRADLE_OPTS: -Xmx2560m -XX:MaxMetaspaceSize=768m -XX:ReservedCodeCacheSize=256m -Dorg.gradle.daemon=false -Dorg.gradle.vfs.watch=false -Dorg.gradle.workers.max=2
+    steps:
+      - name: Checkout requested source SHA
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.source_sha }}
+          persist-credentials: false
+
+      - name: Verify checkout and temporary version
+        env:
+          SOURCE_SHA: ${{ inputs.source_sha }}
+          BUILD_NAME: ${{ inputs.build_name }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          [[ "$BUILD_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]
+          printf 'Compiling source %s as %s (debug, ARM64; no companion; no release upload)\n' "$SOURCE_SHA" "$BUILD_NAME"
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter 3.47.7
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # stable
+        with:
+          flutter-version: '3.47.7'
+          channel: stable
+          cache: true
+
+      - name: Set up Gradle 9.3.1
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c9 # v6.1.0
+        with:
+          gradle-version: '9.3.1'
+
+      - name: Install Android SDK and NDK
+        run: |
+          set -euo pipefail
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$sdk"
+          yes | "$sdk" --licenses >/dev/null || true
+          "$sdk" --install 'platforms;android-36' 'build-tools;36.0.0' "ndk;$ANDROID_NDK_VERSION"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION" >> "$GITHUB_ENV"
+          printf 'sdk.dir=%s\nflutter.sdk=%s\n' "$ANDROID_HOME" "$FLUTTER_ROOT" > app/android/local.properties
+
+      - name: Resolve Flutter dependencies and localization
+        working-directory: app
+        run: |
+          set -euo pipefail
+          flutter pub get --enforce-lockfile
+          flutter gen-l10n
+
+      - name: Build pinned ARM64 DSH runtime
+        run: bash runtime/build-runtime.sh arm64-v8a
+
+      - name: Build debug APK without release keys or companion pack
+        env:
+          BUILD_NAME: ${{ inputs.build_name }}
+        run: tooling/build-apk.sh --debug --flavor arm64 --no-star --no-companion --build-name "$BUILD_NAME"
+
+      - name: Verify the APK output and report its digest
+        run: |
+          set -euo pipefail
+          apk=app/build/app/outputs/flutter-apk/app-arm64-debug.apk
+          test -s "$apk"
+          file "$apk"
+          sha256sum "$apk"
+
+      - name: Keep the debug APK as a verification artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-compile-only-${{ inputs.build_name }}
+          path: app/build/app/outputs/flutter-apk/app-arm64-debug.apk
+          retention-days: 7
+          if-no-files-found: error
