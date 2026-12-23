@@ -28274,6 +28274,9 @@ class L10nEn extends L10n {
       'Permanently deletes the selected chats and their subagent chats. This can’t be undone.\n\nWorking folders, files, forks, shared attachments, and cloud shares stay intact (remove cloud shares separately). Running or scheduled chats will be skipped.';
 
   @override
+  String get shellDeleteActiveGoalWarning => 'This chat has an active goal. It will be deleted with the chat.';
+
+  @override
   String get shellDeleteOwnerChanged => 'Host or connection changed. Cancel and start deletion again.';
 
   @override

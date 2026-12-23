@@ -270,8 +270,6 @@ export function createDeletionSeam(storage, { acquire, parseGeneration, notFound
               if (parentSession === undefined ? isSubagent(metadata.header)
                 : metadata.header.origin !== 'subagent' || metadata.header.parentSession !== parentSession) throw failure('session-related');
               if (await hooks.inspectTasks?.(id)) throw failure('session-related');
-              const goal = (await storage.requireStoredLog(id)).events.filter((event) => event.type === 'goal/change').at(-1)?.data?.goal;
-              if (goal?.phase === 'active') throw failure('session-active');
             }
             entry.files = await logFiles(dir);
           }

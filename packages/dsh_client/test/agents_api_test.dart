@@ -353,6 +353,61 @@ void main() {
       expect(client.subagentRoute(_child)!.mode, SubagentMode.continuable);
     });
 
+    test('a prompt to an unrouted child is retried through its parent', () async {
+      host.handlers['session/prompt'] = (_) => {
+        'ok': false,
+        'error': {
+          'code': 'session/agent-busy',
+          'message': 'subagent Sessions require their durable parent address',
+          'details': {'reason': 'use subagent delivery for this child session'},
+        },
+      };
+      host.handlers['session/list'] = (_) => ok({'items': _list()});
+      Map<String, Object?>? delivery;
+      host.handlers['subagents/prompt'] = (args) {
+        delivery = (args['request'] as Map).cast<String, Object?>();
+        return ok({'messageId': 'msg-routed'});
+      };
+
+      final client = await connect();
+      final requestId = await client.prompt(_child, '继续检查', mode: PromptMode.steer);
+
+      expect(requestId, isNotEmpty);
+      expect(delivery, {
+        'requestId': requestId,
+        'parentSessionId': _parent,
+        'childSessionId': _child,
+        'mode': 'continuable',
+        'delivery': 'steer',
+        'content': [
+          {'type': 'text', 'text': '继续检查'},
+        ],
+      });
+      expect(host.rpcCalls.map((call) => call['method']), ['session/prompt', 'session/list', 'subagents/prompt']);
+    });
+
+    test('an unrelated agent-busy refusal is preserved without subagent retry', () async {
+      host.handlers['session/prompt'] = (_) => {
+        'ok': false,
+        'error': {
+          'code': 'session/agent-busy',
+          'message': 'prompt rejected',
+          'details': {'reason': 'another request owns the agent'},
+        },
+      };
+      final client = await connect();
+
+      await expectLater(
+        client.prompt('ordinary', 'continue'),
+        throwsA(
+          isA<DshRemoteException>()
+              .having((error) => error.code, 'code', 'session/agent-busy')
+              .having((error) => error.details['reason'], 'reason', 'another request owns the agent'),
+        ),
+      );
+      expect(host.rpcCalls.map((call) => call['method']), ['session/prompt']);
+    });
+
     test('one-shot children and an offline parent refuse with a readable reason', () async {
       host.handlers['subagents/prompt'] = (_) => {
         'ok': false,

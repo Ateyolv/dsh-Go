@@ -37,11 +37,13 @@ class _Peer {
   final ReplyHold hold;
   final follows = <({FakeMuxSocket socket, String id})>[];
   _Outcome outcome = _Outcome.success;
+  bool rejectColdSubagentCommand = false;
   bool snapshots = true;
   int executions = 0;
   final requests = <Map<String, Object?>>[];
+  final subagentPrompts = <Map<String, Object?>>[];
 
-  static Future<_Peer> start(String label) async {
+  static Future<_Peer> start(String label, {bool subagent = false}) async {
     final host = await FakeDsh.start();
     final connection = DshConnection(host.baseUri);
     await connection.login(FakeDsh.token);
@@ -51,9 +53,28 @@ class _Peer {
       muxOptions: const MuxOptions(readyTimeout: Duration(seconds: 2), retryCaps: [Duration(milliseconds: 20)]),
     );
     final peer = _Peer(label, host, client, hold);
+    if (subagent) {
+      client.routeSubagent(
+        const SubagentAddress(
+          parentSessionId: 'parent-S',
+          childSessionId: 'S',
+          mode: SubagentMode.continuable,
+        ),
+      );
+    }
     host.handlers['commands/execute'] = (args) {
       peer.requests.add(args);
       peer.executions++;
+      if (peer.rejectColdSubagentCommand) {
+        return {
+          'ok': false,
+          'error': {
+            'code': 'session/agent-busy',
+            'message': 'session is owned by subagent routing',
+            'details': {'reason': 'use subagent delivery for this child session'},
+          },
+        };
+      }
       if (peer.outcome == _Outcome.rpcError) {
         return {
           'ok': false,
@@ -67,6 +88,10 @@ class _Peer {
           'result': {'kind': peer.outcome == _Outcome.success ? 'success' : 'error', 'text': '$label-result'},
         },
       };
+    };
+    host.handlers['subagents/prompt'] = (args) {
+      peer.subagentPrompts.add((args['request'] as Map).cast<String, Object?>());
+      return {'ok': true, 'value': {'messageId': 'subagent-message'}};
     };
     host.onOpen = (socket, id, endpoint, _) {
       // The chat's panels follow session/control too; this host sends none.
@@ -109,8 +134,8 @@ class _Probe {
     AsyncData<HostConnection?>(p == null ? null : HostConnection(client: p.client, label: p.label, isLocal: false)),
   );
 
-  static Future<_Probe> start({bool snapshots = true}) async {
-    final a = await _Peer.start('A');
+  static Future<_Probe> start({bool snapshots = true, bool subagentA = false}) async {
+    final a = await _Peer.start('A', subagent: subagentA);
     final b = await _Peer.start('B');
     a.snapshots = snapshots;
     final container = ProviderContainer(overrides: [connection(a)]);
@@ -159,9 +184,9 @@ class _Probe {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   syncTrace('command-owner-fixture', {'version': 'flat-args-v2'});
-  Future<void> scenario(Future<void> Function(_Probe) body, {bool snapshots = true}) =>
+  Future<void> scenario(Future<void> Function(_Probe) body, {bool snapshots = true, bool subagentA = false}) =>
       HttpOverrides.runWithHttpOverrides(() async {
-        final p = await _Probe.start(snapshots: snapshots);
+        final p = await _Probe.start(snapshots: snapshots, subagentA: subagentA);
         try {
           await body(p);
         } finally {
@@ -252,4 +277,24 @@ void main() {
       expect(p.a.executions, 1);
     }, snapshots: false),
   );
+
+  test('a cold subagent command is delivered as user input through its parent', () => scenario((p) async {
+    p.a.rejectColdSubagentCommand = true;
+
+    expect(await p.chat.runCommand('/plan'), isTrue);
+    expect(p.a.executions, 1);
+    expect(p.a.subagentPrompts, [
+      {
+        'requestId': isA<String>(),
+        'parentSessionId': 'parent-S',
+        'childSessionId': 'S',
+        'mode': 'continuable',
+        'delivery': 'queue',
+        'content': [
+          {'type': 'text', 'text': '/plan'},
+        ],
+      },
+    ]);
+    expect(p.state.commands.where((command) => command.name == 'plan'), isEmpty);
+  }, subagentA: true));
 }

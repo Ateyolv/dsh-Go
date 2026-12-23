@@ -1219,7 +1219,23 @@ class ChatController extends Notifier<ChatState> {
     // local row cannot be safely paired with a concurrent durable event.
     state = state.copyWith(clearError: true);
     try {
-      final result = await client.executeCommand(sessionId, trimmed);
+      final CommandResult result;
+      try {
+        result = await client.executeCommand(sessionId, trimmed);
+      } on DshRemoteException catch (error) {
+        if (error.code != 'session/agent-busy' ||
+            error.details['reason'] != 'use subagent delivery for this child session') {
+          rethrow;
+        }
+        if (client.subagentRoute(sessionId) == null && !await client.adoptSubagentRoute(sessionId, error)) rethrow;
+        if (client.subagentRoute(sessionId) == null) rethrow;
+        // A cold continuable child has no direct Agent for commands/execute.
+        // Deliver the typed line through the Host's user-input subagent route.
+        await client.prompt(sessionId, trimmed);
+        if (!owner.mounted) return false;
+        state = state.copyWith(commands: _commandList());
+        return true;
+      }
       if (!owner.mounted) return false;
       final id = result.commandId;
       if (id == null) {

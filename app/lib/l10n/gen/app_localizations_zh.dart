@@ -26976,6 +26976,9 @@ class L10nZh extends L10n {
   String get shellDeleteWarning => '将永久删除所选对话及其子代理对话，无法撤销。\n\n工作目录、文件、分叉对话、共享附件和云端分享都会保留（云端分享需单独删）。运行中或带定时任务的对话会被拒绝删除。';
 
   @override
+  String get shellDeleteActiveGoalWarning => '此对话有活动目标，删除时也会一并删除。';
+
+  @override
   String get shellDeleteOwnerChanged => '主机或连接变了，原确认已失效，请取消后重新操作。';
 
   @override

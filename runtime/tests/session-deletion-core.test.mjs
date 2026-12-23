@@ -253,15 +253,15 @@ for (const held of ['s1', 'c1']) {
   });
 }
 
-test('a stored active goal refuses the whole tree before any log is deleted', async () => {
+test('a stored active goal is deleted with its session without blocking deletion', async () => {
   await addSession('c1', { origin: 'subagent', parentSession: 's1' });
   storedEvents = (id) => id === 's1' ? [{ type: 'goal/change', data: { goal: { phase: 'active' } } }] : [];
-  await assert.rejects(seam.delete('s1', hooks()), { code: 'session-active' });
+  await seam.delete('s1', hooks());
   for (const id of ['s1', 'c1']) {
-    assert.equal(seam.deleted(id), false, id);
-    assert.deepEqual(await readdir(directory(id)), ['session.jsonl'], id);
+    assert.equal(seam.deleted(id), true, id);
+    assert.deepEqual(await readdir(directory(id)), [], id);
   }
-  assert.deepEqual(cleanups, []);
+  assert.deepEqual(cleanups, ['c1', 's1']);
 });
 
 test('a new child discovered after disposal refuses the tree before deleting a member', async () => {
