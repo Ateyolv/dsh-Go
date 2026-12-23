@@ -59,6 +59,7 @@ import 'adaptive/adaptive_layout.dart';
 import 'adaptive/adaptive_rail.dart';
 import 'adaptive/adaptive_scaffold.dart';
 import 'drawer_drag.dart';
+import 'drawer_scrim.dart';
 import 'quick_panel.dart';
 import 'session_search_page.dart' show showSessionSearch;
 import 'sessions_drawer.dart';
@@ -634,7 +635,8 @@ class _SideParallax extends StatelessWidget {
     final fluid = AppMotion.fluid(context);
     return AnimatedBuilder(
       animation: fluid ? Listenable.merge([drawer, quickPanel]) : _still,
-      child: child,
+      // Drawer motion invalidates its own paint while the static conversation stays cached.
+      child: RepaintBoundary(child: child),
       builder: (context, child) => Transform.translate(
         offset: fluid
             ? Offset(_share * (drawer.value * drawerWidth - quickPanel.value * quickPanelWidth), 0)
@@ -662,12 +664,15 @@ class _DrawerOverlay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scrim = DshSurfaces.of(context).scrim;
+    final surfaces = DshSurfaces.of(context);
+    final opaque =
+        !surfaces.blurEnabled && surfaces.sheet.fallbackFill.a == 1 && DshThemeStyle.of(context).pack == null;
     return AnimatedBuilder(
       animation: animation,
       child: RepaintBoundary(child: drawer),
       builder: (context, drawer) {
         final progress = animation.value;
+        final shift = (1 - progress) * (width + 24);
         return Stack(
           fit: StackFit.expand,
           children: [
@@ -676,7 +681,14 @@ class _DrawerOverlay extends StatelessWidget {
                 ignoring: progress == 0,
                 child: GestureDetector(
                   onTap: onClose,
-                  child: ColoredBox(color: scrim.withValues(alpha: scrim.a * progress)),
+                  behavior: HitTestBehavior.opaque,
+                  child: CustomPaint(
+                    painter: DrawerScrimPainter(
+                      color: surfaces.scrim.withValues(alpha: surfaces.scrim.a * progress),
+                      visibleWidth: opaque ? width - shift : 0,
+                      fromRight: fromRight,
+                    ),
+                  ),
                 ),
               ),
             ),
