@@ -8361,6 +8361,7 @@
   "shellDeleteChatsConfirmation": "{count, plural, =1{Permanently delete 1 chat?} other{Permanently delete {count} chats?}}",
   "shellDeleteWarning": "Permanently deletes the selected chats and their subagent chats. This can’t be undone.\n\nWorking folders, files, forks, shared attachments, and cloud shares stay intact (remove cloud shares separately). Running or scheduled chats will be skipped.",
   "shellDeleteOwnerChanged": "Host or connection changed. Cancel and start deletion again.",
+  "shellDeleteActiveGoalWarning": "This chat has an active goal. It will be deleted with the chat.",
   "shellDeletingChats": "Deleting chats…",
   "shellChatsDeleted": "{count, plural, =1{Permanently deleted 1 chat} other{Permanently deleted {count} chats}}",
   "shellDeletePartial": "{deleted, plural, =1{Deleted 1 chat} other{Deleted {deleted} chats}}; {failed, plural, =1{1 failed} other{{failed} failed}}",

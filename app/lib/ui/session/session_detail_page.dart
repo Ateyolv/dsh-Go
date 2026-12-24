@@ -82,15 +82,21 @@ class _DetailItems<T extends ChatItem> {
 
   @override
   bool operator ==(Object other) =>
-      other.runtimeType == runtimeType && other is _DetailItems<T> && listEquals(items, other.items);
+      other.runtimeType == runtimeType &&
+      other is _DetailItems<T> &&
+      listEquals(items, other.items);
 
   @override
   int get hashCode => Object.hashAll(items);
 }
 
 /// The conversation's tool calls; a new answer token alone doesn't notify.
-List<ToolChatItem> watchToolItems(WidgetRef ref, String sessionId) =>
-    ref.watch(chatProvider(sessionId).select((s) => _DetailItems(s.items.whereType<ToolChatItem>()))).items;
+List<ToolChatItem> watchToolItems(WidgetRef ref, String sessionId) => ref
+    .watch(
+      chatProvider(sessionId)
+          .select((s) => _DetailItems(s.items.whereType<ToolChatItem>())),
+    )
+    .items;
 
 /// Whether [items] show this conversation having sent out a subagent.
 bool dispatchedSubagents(Iterable<ChatItem> items) =>
@@ -108,7 +114,12 @@ bool dispatchedSubagents(Iterable<ChatItem> items) =>
 /// or when opened from a subagent entry; 后台 once it has background jobs, or
 /// when opened on it.
 class SessionDetailPage extends ConsumerStatefulWidget {
-  const SessionDetailPage({super.key, required this.sessionId, this.initialTab, this.mode = SessionDetailMode.page});
+  const SessionDetailPage({
+    super.key,
+    required this.sessionId,
+    this.initialTab,
+    this.mode = SessionDetailMode.page,
+  });
 
   /// 对话详情 beside the chat.
   const SessionDetailPage.panel({super.key, required this.sessionId})
@@ -121,29 +132,41 @@ class SessionDetailPage extends ConsumerStatefulWidget {
   final SessionTab? initialTab;
   final SessionDetailMode mode;
 
-  static Route<void> route(String sessionId, {SessionTab initialTab = SessionTab.trajectory}) =>
-      MaterialPageRoute<void>(
-        builder: (_) => SessionDetailPage(sessionId: sessionId, initialTab: initialTab),
-      );
+  static Route<void> route(
+    String sessionId, {
+    SessionTab initialTab = SessionTab.trajectory,
+  }) => MaterialPageRoute<void>(
+    builder: (_) =>
+        SessionDetailPage(sessionId: sessionId, initialTab: initialTab),
+  );
 
   /// Opens 对话详情 in the window's form: the panel beside the chat (shown,
   /// or folded when [toggle] and it already shows), the wide sheet, or a
   /// page. [tab] picks the tab. Returns the form it took.
-  static DetailPresentation open(BuildContext context, String sessionId, {SessionTab? tab, bool toggle = false}) =>
-      openAdaptiveDetail(
-        context,
-        sessionId: sessionId,
-        tab: tab,
-        toggle: toggle,
-        page: (_) => SessionDetailPage(sessionId: sessionId, initialTab: tab),
-        sheet: (_) => SessionDetailPage(sessionId: sessionId, initialTab: tab, mode: SessionDetailMode.sheet),
-      );
+  static DetailPresentation open(
+    BuildContext context,
+    String sessionId, {
+    SessionTab? tab,
+    bool toggle = false,
+  }) => openAdaptiveDetail(
+    context,
+    sessionId: sessionId,
+    tab: tab,
+    toggle: toggle,
+    page: (_) => SessionDetailPage(sessionId: sessionId, initialTab: tab),
+    sheet: (_) => SessionDetailPage(
+      sessionId: sessionId,
+      initialTab: tab,
+      mode: SessionDetailMode.sheet,
+    ),
+  );
 
   @override
   ConsumerState<SessionDetailPage> createState() => _SessionDetailPageState();
 }
 
-class _SessionDetailPageState extends ConsumerState<SessionDetailPage> with TickerProviderStateMixin {
+class _SessionDetailPageState extends ConsumerState<SessionDetailPage>
+    with TickerProviderStateMixin {
   static const _pageBarHeight = 56.0;
   static const _tabsHeight = 52.0;
 
@@ -154,6 +177,8 @@ class _SessionDetailPageState extends ConsumerState<SessionDetailPage> with Tick
   bool _jobs = false;
   late List<SessionTab> _tabs;
   late TabController _controller;
+  // The tab last felt, so a swipe and a tap each tick once as the tab changes.
+  int _feltTab = 0;
   final _scroll = ScrollController();
   final _offset = ValueNotifier(0.0);
   final _heroKey = GlobalKey();
@@ -167,35 +192,53 @@ class _SessionDetailPageState extends ConsumerState<SessionDetailPage> with Tick
   void initState() {
     super.initState();
     final items = ref.read(chatProvider(widget.sessionId)).items;
-    final delegated = dispatchedSubagents(items) || ref.read(subagentLineageProvider(widget.sessionId)).isNotEmpty;
+    final delegated =
+        dispatchedSubagents(items) ||
+        ref.read(subagentLineageProvider(widget.sessionId)).isNotEmpty;
     final SessionTab initial =
         widget.initialTab ??
-        (_mode == SessionDetailMode.page ? SessionTab.trajectory : ref.read(sessionDetailTabProvider));
+        (_mode == SessionDetailMode.page
+            ? SessionTab.trajectory
+            : ref.read(sessionDetailTabProvider));
     _baseTabs = [
       for (final tab in SessionTab.values)
         if (tab != SessionTab.plugins &&
             tab != SessionTab.jobs &&
-            (tab != SessionTab.subagents || delegated || initial == SessionTab.subagents))
+            (tab != SessionTab.subagents ||
+                delegated ||
+                initial == SessionTab.subagents))
           tab,
     ];
     // Asked for, or the chat has jobs; a tab remembered from another chat is neither.
     _jobs =
-        widget.initialTab == SessionTab.jobs || (ref.read(jobsProvider(widget.sessionId)).value?.isNotEmpty ?? false);
-    final plugins = !ref.read(sessionPluginPlanProvider(widget.sessionId)).isEmpty;
+        widget.initialTab == SessionTab.jobs ||
+        (ref.read(jobsProvider(widget.sessionId)).value?.isNotEmpty ?? false);
+    final plugins = !ref
+        .read(sessionPluginPlanProvider(widget.sessionId))
+        .isEmpty;
     _tabs = _tabsWith(plugins: plugins);
     _controller = TabController(
       length: _tabs.length,
       vsync: this,
       initialIndex: _tabs.contains(initial) ? _tabs.indexOf(initial) : 0,
     )..addListener(_onTab);
-    _scroll.addListener(() => _offset.value = _scroll.hasClients ? _scroll.offset : 0);
+    _feltTab = _controller.index;
+    _scroll.addListener(
+      () => _offset.value = _scroll.hasClients ? _scroll.offset : 0,
+    );
   }
 
   // One tab for every form: a sheet that folds into the panel, or a panel
   // opened again, comes back on the same one.
   void _onTab() {
     if (!mounted) return;
-    ref.read(sessionDetailTabProvider.notifier).select(_tabs[_controller.index]);
+    if (_controller.index != _feltTab) {
+      _feltTab = _controller.index;
+      Feel.tick();
+    }
+    ref
+        .read(sessionDetailTabProvider.notifier)
+        .select(_tabs[_controller.index]);
   }
 
   List<SessionTab> _tabsWith({required bool plugins}) => [
@@ -213,7 +256,9 @@ class _SessionDetailPageState extends ConsumerState<SessionDetailPage> with Tick
     final next = _tabsWith(plugins: plugins);
     if (listEquals(next, _tabs)) return;
     final current = _tabs[_controller.index];
-    final shared = _mode == SessionDetailMode.page ? current : ref.read(sessionDetailTabProvider);
+    final shared = _mode == SessionDetailMode.page
+        ? current
+        : ref.read(sessionDetailTabProvider);
     final shown = next.contains(shared) ? shared : current;
     final old = _controller..removeListener(_onTab);
     _tabs = next;
@@ -222,6 +267,7 @@ class _SessionDetailPageState extends ConsumerState<SessionDetailPage> with Tick
       vsync: this,
       initialIndex: next.contains(shown) ? next.indexOf(shown) : 0,
     )..addListener(_onTab);
+    _feltTab = _controller.index;
     WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
   }
 
@@ -240,7 +286,8 @@ class _SessionDetailPageState extends ConsumerState<SessionDetailPage> with Tick
     }
   }
 
-  void _openTerminal() => Navigator.of(context).push(TerminalPage.route(widget.sessionId));
+  void _openTerminal() =>
+      Navigator.of(context).push(TerminalPage.route(widget.sessionId));
 
   /// The page's bar: ‹ back, the title once the hero is gone, the terminal.
   Widget _pageBar(BuildContext context, String title) => SizedBox(
@@ -264,7 +311,10 @@ class _SessionDetailPageState extends ConsumerState<SessionDetailPage> with Tick
                   final t = ((offset - _heroHeight * 0.4) / 20).clamp(0.0, 1.0);
                   return Opacity(
                     opacity: t,
-                    child: Transform.translate(offset: Offset(0, 6 * (1 - t)), child: child),
+                    child: Transform.translate(
+                      offset: Offset(0, 6 * (1 - t)),
+                      child: child,
+                    ),
                   );
                 },
                 child: Text(
@@ -278,44 +328,27 @@ class _SessionDetailPageState extends ConsumerState<SessionDetailPage> with Tick
             ),
             const SizedBox(width: 8),
             // Mirrors the back button: the title stays centred.
-            GlassIconButton(icon: AppIcons.terminal, tooltip: context.l10n.hubTerminal, onPressed: _openTerminal),
+            GlassIconButton(
+              icon: AppIcons.terminal,
+              tooltip: context.l10n.hubTerminal,
+              onPressed: _openTerminal,
+            ),
           ],
         ),
       ),
     ),
   );
 
-  /// The panel's bar, on the chat header's line: the panel's name where the
-  /// hero's text starts, the terminal, and the key that folds the panel —
-  /// on the window's corner, where the header's key brings it back.
-  Widget _panelBar(BuildContext context, double height) => SizedBox(
-    key: const ValueKey('panel-bar'),
+  /// The panel's bar, with the terminal.
+  Widget _panelBar(BuildContext context, double height) => DetailPanelBar(
     height: height,
-    child: BackdropGroup(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        child: Row(
-          children: [
-            const SizedBox(width: 12),
-            Expanded(
-              child: Semantics(
-                header: true,
-                child: Text(
-                  context.l10n.hubSessionDetails,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            GlassIconButton(icon: AppIcons.terminal, tooltip: context.l10n.hubTerminal, onPressed: _openTerminal),
-            const SizedBox(width: 8),
-            const DetailPanelCollapseKey(),
-          ],
-        ),
+    actions: [
+      GlassIconButton(
+        icon: AppIcons.terminal,
+        tooltip: context.l10n.hubTerminal,
+        onPressed: _openTerminal,
       ),
-    ),
+    ],
   );
 
   @override
@@ -332,7 +365,10 @@ class _SessionDetailPageState extends ConsumerState<SessionDetailPage> with Tick
       });
     }
     _syncTabs(
-      jobs: ref.watch(jobsProvider(widget.sessionId).select((jobs) => jobs.value?.isNotEmpty ?? false)),
+      jobs: ref.watch(
+        jobsProvider(widget.sessionId)
+            .select((jobs) => jobs.value?.isNotEmpty ?? false),
+      ),
       plugins: !ref.watch(sessionPluginPlanProvider(widget.sessionId)).isEmpty,
     );
     // A turn picked to read in the chat: a page or a sheet over the chat steps
@@ -350,7 +386,9 @@ class _SessionDetailPageState extends ConsumerState<SessionDetailPage> with Tick
     final surfaces = DshSurfaces.of(context);
     final padding = MediaQuery.paddingOf(context);
     final id = widget.sessionId;
-    final title = ref.watch(chatProvider(id).select((s) => s.title?.trim() ?? ''));
+    final title = ref.watch(
+      chatProvider(id).select((s) => s.title?.trim() ?? ''),
+    );
     final shownTitle = title.isEmpty ? l10n.commonUntitledChat : title;
     final sheet = _mode == SessionDetailMode.sheet;
     // What content scrolls under: the page, or the sheet's own surface.
@@ -361,7 +399,9 @@ class _SessionDetailPageState extends ConsumerState<SessionDetailPage> with Tick
     // content keep the reading column, centred; the bar's keys stay at the
     // edges, like every page's.
     final column = _mode == SessionDetailMode.page
-        ? AppPage.sideFor(MediaQuery.sizeOf(context).width - 2 * sideInsetFor(padding))
+        ? AppPage.sideFor(
+            MediaQuery.sizeOf(context).width - 2 * sideInsetFor(padding),
+          )
         : 0.0;
 
     final barHeight = switch (_mode) {
@@ -390,8 +430,10 @@ class _SessionDetailPageState extends ConsumerState<SessionDetailPage> with Tick
                   Positioned.fill(
                     child: ValueListenableBuilder<double>(
                       valueListenable: _offset,
-                      builder: (context, offset, child) =>
-                          Opacity(opacity: (offset / 24).clamp(0.0, 1.0), child: child),
+                      builder: (context, offset, child) => Opacity(
+                        opacity: (offset / 24).clamp(0.0, 1.0),
+                        child: child,
+                      ),
                       child: _SolidTop(height: barTop, color: band),
                     ),
                   ),
@@ -450,8 +492,16 @@ class _SessionDetailPageState extends ConsumerState<SessionDetailPage> with Tick
                 );
               },
               child: Padding(
-                padding: EdgeInsets.fromLTRB(gutter + column, 4, gutter + column, 12),
-                child: GlassSegments(controller: _controller, labels: [for (final tab in _tabs) tab.label]),
+                padding: EdgeInsets.fromLTRB(
+                  gutter + column,
+                  4,
+                  gutter + column,
+                  12,
+                ),
+                child: GlassSegments(
+                  controller: _controller,
+                  labels: [for (final tab in _tabs) tab.label],
+                ),
               ),
             ),
           ),
@@ -463,7 +513,9 @@ class _SessionDetailPageState extends ConsumerState<SessionDetailPage> with Tick
           padding: EdgeInsets.symmetric(horizontal: gutter - 16 + column),
           child: TabBarView(
             controller: _controller,
-            children: [for (final tab in _tabs) ConversationPane.ofTab(tab).build(id)],
+            children: [
+              for (final tab in _tabs) ConversationPane.ofTab(tab).build(id),
+            ],
           ),
         ),
       ),
@@ -488,7 +540,13 @@ class _SessionDetailPageState extends ConsumerState<SessionDetailPage> with Tick
         final drag = DetailSheetScope.maybeOf(context)?.dragArea;
         final titleBar = SheetTitleBar(
           l10n.hubSessionDetails,
-          actions: [SheetIconButton(icon: AppIcons.terminal, tooltip: l10n.hubTerminal, onPressed: _openTerminal)],
+          actions: [
+            SheetIconButton(
+              icon: AppIcons.terminal,
+              tooltip: l10n.hubTerminal,
+              onPressed: _openTerminal,
+            ),
+          ],
         );
         return Column(
           children: [
@@ -498,6 +556,52 @@ class _SessionDetailPageState extends ConsumerState<SessionDetailPage> with Tick
         );
     }
   }
+}
+
+/// 对话详情's bar beside the chat, on the chat header's line: the panel's name
+/// where the hero's text starts, [actions], and the key that folds the panel —
+/// on the window's corner, where the header's key brings it back.
+class DetailPanelBar extends StatelessWidget {
+  const DetailPanelBar({
+    super.key,
+    required this.height,
+    this.actions = const [],
+  });
+
+  final double height;
+
+  /// Keys before the fold key.
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    key: const ValueKey('panel-bar'),
+    height: height,
+    child: BackdropGroup(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: Row(
+          children: [
+            const SizedBox(width: 12),
+            Expanded(
+              child: Semantics(
+                header: true,
+                child: Text(
+                  context.l10n.hubSessionDetails,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+            ),
+            for (final action in actions) ...[const SizedBox(width: 8), action],
+            const SizedBox(width: 8),
+            const DetailPanelCollapseKey(),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 /// A fixed-height pinned header.
@@ -514,10 +618,12 @@ class _PinnedBox extends SliverPersistentHeaderDelegate {
   double get maxExtent => extent;
 
   @override
-  Widget build(BuildContext context, double shrinkOffset, bool overlaps) => SizedBox.expand(child: child);
+  Widget build(BuildContext context, double shrinkOffset, bool overlaps) =>
+      SizedBox.expand(child: child);
 
   @override
-  bool shouldRebuild(_PinnedBox old) => old.extent != extent || old.child != child;
+  bool shouldRebuild(_PinnedBox old) =>
+      old.extent != extent || old.child != child;
 }
 
 /// The page colour behind the bar once the hero slides under it: solid
@@ -538,6 +644,8 @@ class _SolidTop extends StatelessWidget {
 }
 
 /// Content fades out over its top 12dp instead of being cut by the tabs.
+/// Kept permanently mounted around [TabBarView] so child glass cards keep
+/// consistent backdrop isolation at scroll offset 0 and during scrolling.
 class _FadeTop extends StatelessWidget {
   const _FadeTop({required this.child});
 
@@ -560,7 +668,12 @@ class _FadeTop extends StatelessWidget {
 /// rounds and whether one runs, then 用时 / 步骤 / 改动文件. Without a [title]
 /// (the panel and the sheet, named in their bar) the rounds line leads.
 class SessionHero extends ConsumerWidget {
-  const SessionHero({super.key, required this.sessionId, required this.title, this.gutter = 24});
+  const SessionHero({
+    super.key,
+    required this.sessionId,
+    required this.title,
+    this.gutter = 24,
+  });
 
   final String sessionId;
   final String? title;
@@ -574,13 +687,23 @@ class SessionHero extends ConsumerWidget {
     final turns = ref.watch(chatProvider(sessionId).select((s) => s.turns));
     final tools = watchToolItems(ref, sessionId);
     final skew = ref.watch(chatProvider(sessionId).select((s) => s.clockSkew));
-    final jobs = ref.watch(jobsProvider(sessionId).select((jobs) => jobs.value?.where((job) => job.live).length ?? 0));
+    final jobs = ref.watch(
+      jobsProvider(sessionId)
+          .select((jobs) => jobs.value?.where((job) => job.live).length ?? 0),
+    );
     final running = turns.where((t) => t.running).lastOrNull;
-    final finished = turns.fold(Duration.zero, (sum, t) => sum + (t.duration ?? Duration.zero));
+    final finished = turns.fold(
+      Duration.zero,
+      (sum, t) => sum + (t.duration ?? Duration.zero),
+    );
     final steps = turns.fold(0, (sum, t) => sum + t.steps);
     final files = sessionChangesOf(tools).length;
     // Dispatches count once each: a subagent that also received follow-ups is still one.
-    final subagents = tools.where((tool) => tool.name == 'subagent' || tool.name == 'subagent_fork').length;
+    final subagents = tools
+        .where(
+          (tool) => tool.name == 'subagent' || tool.name == 'subagent_fork',
+        )
+        .length;
     final subtitle = turns.isEmpty
         ? l10n.hubSessionNoTurns
         : running == null
@@ -614,7 +737,9 @@ class SessionHero extends ConsumerWidget {
               subtitle,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodyMedium?.copyWith(color: DshColors.of(context).textTertiary),
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: DshColors.of(context).textTertiary,
+              ),
             ),
             const SizedBox(height: 12),
             Row(
@@ -637,7 +762,8 @@ class SessionHero extends ConsumerWidget {
     return LiveElapsed(
       since: running.start,
       skew: skew,
-      builder: (context, elapsed) => hero(finished + (elapsed ?? Duration.zero)),
+      builder: (context, elapsed) =>
+          hero(finished + (elapsed ?? Duration.zero)),
     );
   }
 }
@@ -645,13 +771,16 @@ class SessionHero extends ConsumerWidget {
 /// Capsule tabs with the [SegmentedPill] look (track, thumb, labels), but the
 /// thumb follows the [TabController]'s swipe progress, moving with the pages.
 class GlassSegments extends StatelessWidget {
-  const GlassSegments({super.key, required this.controller, required this.labels});
+  const GlassSegments({
+    super.key,
+    required this.controller,
+    required this.labels,
+  });
 
   final TabController controller;
   final List<String> labels;
 
   void _select(int i) {
-    if (controller.index != i) Feel.tick();
     controller.animateTo(i);
   }
 
@@ -662,7 +791,9 @@ class GlassSegments extends StatelessWidget {
     final dark = theme.brightness == Brightness.dark;
     final animation = controller.animation!;
     const inset = SegmentedPill.inset;
-    final track = dark ? Colors.white.withValues(alpha: 0.07) : colors.onSurface.withValues(alpha: 0.06);
+    final track = dark
+        ? Colors.white.withValues(alpha: 0.07)
+        : colors.onSurface.withValues(alpha: 0.06);
     final thumb = dark ? Colors.white.withValues(alpha: 0.2) : Colors.white;
     final style = SegmentedPill.labelStyle(context);
     return DecoratedBox(
@@ -718,7 +849,9 @@ class GlassSegments extends StatelessWidget {
                                   onTap: () => _select(i),
                                   child: Center(
                                     child: Padding(
-                                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 4,
+                                      ),
                                       child: FittedBox(
                                         fit: BoxFit.scaleDown,
                                         child: Text(
@@ -726,7 +859,9 @@ class GlassSegments extends StatelessWidget {
                                           maxLines: 1,
                                           softWrap: false,
                                           style: style.copyWith(
-                                            fontWeight: (at - i).abs() < 0.5 ? FontWeight.w600 : FontWeight.w500,
+                                            fontWeight: (at - i).abs() < 0.5
+                                                ? FontWeight.w600
+                                                : FontWeight.w500,
                                             color: Color.lerp(
                                               colors.onSurface,
                                               colors.onSurfaceVariant,
@@ -760,7 +895,12 @@ class GlassSegments extends StatelessWidget {
 /// A tab's empty state: a graphic and a sentence (plus a line of detail),
 /// centred a little above the middle.
 class _Empty extends StatelessWidget {
-  const _Empty(this.title, {this.icon = AppIcons.empty, this.tile, this.message});
+  const _Empty(
+    this.title, {
+    this.icon = AppIcons.empty,
+    this.tile,
+    this.message,
+  });
 
   final String title;
   final String? message;
@@ -799,7 +939,8 @@ class _Note extends StatelessWidget {
     padding: const EdgeInsets.fromLTRB(24, 12, 24, 8),
     child: Text(
       text,
-      style: Theme.of(context).textTheme.bodySmall?.copyWith(color: DshColors.of(context).textTertiary),
+      style: Theme.of(context).textTheme.bodySmall
+          ?.copyWith(color: DshColors.of(context).textTertiary),
     ),
   );
 }
@@ -823,14 +964,25 @@ class TrajectoryTab extends ConsumerWidget {
     final turns = ref.watch(chatProvider(sessionId).select((s) => s.turns));
     final items = ref
         .watch(
-          chatProvider(sessionId)
-              .select((s) => _DetailItems(s.items.where((item) => item is ToolChatItem || item is UserChatItem))),
+          chatProvider(sessionId).select(
+            (s) => _DetailItems(
+              s.items.where(
+                (item) => item is ToolChatItem || item is UserChatItem,
+              ),
+            ),
+          ),
         )
         .items;
-    final more = ref.watch(chatProvider(sessionId).select((s) => (s.hasMoreHistory, s.loadingOlder)));
+    final more = ref.watch(
+      chatProvider(sessionId).select((s) => (s.hasMoreHistory, s.loadingOlder)),
+    );
     final skew = ref.watch(chatProvider(sessionId).select((s) => s.clockSkew));
     if (turns.isEmpty && !more.$1) {
-      return _Empty(l10n.hubSessionNoTurns, icon: AppIcons.trajectory, message: l10n.hubSessionTrajectoryHint);
+      return _Empty(
+        l10n.hubSessionNoTurns,
+        icon: AppIcons.trajectory,
+        message: l10n.hubSessionTrajectoryHint,
+      );
     }
     final tools = toolsById(items);
     final prompts = [
@@ -839,14 +991,17 @@ class TrajectoryTab extends ConsumerWidget {
     ];
     UserChatItem? promptOf(TurnTrace trace) {
       for (final p in prompts) {
-        if (p.seq >= trace.startSeq && (trace.endSeq == null || p.seq <= trace.endSeq!)) return p;
+        if (p.seq >= trace.startSeq &&
+            (trace.endSeq == null || p.seq <= trace.endSeq!))
+          return p;
       }
       return null;
     }
 
     // Read in the chat, its prompt at the top; what covers the chat steps back.
-    void open(UserChatItem prompt) =>
-        ref.read(chatRevealProvider.notifier).reveal(sessionId, promptSeq: prompt.seq, toTurn: true);
+    void open(UserChatItem prompt) => ref
+        .read(chatRevealProvider.notifier)
+        .reveal(sessionId, promptSeq: prompt.seq, toTurn: true);
 
     final ordered = turns.reversed.toList();
     return ListView(
@@ -879,10 +1034,14 @@ class TrajectoryTab extends ConsumerWidget {
             child: more.$2
                 ? const Padding(
                     padding: EdgeInsets.all(12),
-                    child: SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 1.8)),
+                    child: SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(strokeWidth: 1.8),
+                    ),
                   )
                 : TextButton(
-                    onPressed: () => ref.read(chatProvider(sessionId).notifier).loadOlder(),
+                    onPressed: () =>
+                        ref.read(chatProvider(sessionId).notifier).loadOlder(),
                     child: Text(l10n.hubSessionLoadEarlier),
                   ),
           ),
@@ -932,7 +1091,8 @@ class _TurnCardState extends State<_TurnCard> {
       if (trace.steps > 0) l10n.hubSessionStepCount(trace.steps),
       if (!trace.usage.isEmpty) '${formatTokens(trace.usage.total)} tokens',
       ?turnSpeedLabel(trace),
-      if (trace.waitTime > Duration.zero) l10n.hubSessionWaitTime(formatSpan(trace.waitTime)),
+      if (trace.waitTime > Duration.zero)
+        l10n.hubSessionWaitTime(formatSpan(trace.waitTime)),
       ?turnCostLabel(trace),
     ];
     final (String? state, StatusTone? tone) = trace.running
@@ -946,25 +1106,40 @@ class _TurnCardState extends State<_TurnCard> {
           };
 
     Widget duration(Duration? elapsed) => Text(
-      trace.running ? formatClock(elapsed ?? Duration.zero) : formatSpan(trace.duration!),
-      style: AppType.tabular(theme.textTheme.labelMedium!.copyWith(color: colors.onSurfaceVariant)),
+      trace.running
+          ? formatClock(elapsed ?? Duration.zero)
+          : formatSpan(trace.duration!),
+      style: AppType.tabular(
+        theme.textTheme.labelMedium!.copyWith(color: colors.onSurfaceVariant),
+      ),
     );
 
     Widget list(Duration? elapsed) => TrajectoryList(
       trace: trace,
       total: trace.duration ?? elapsed ?? Duration.zero,
       tools: widget.tools,
-      onOpen: (span) =>
-          Navigator.of(context).push(StepDetailPage.route(sessionId: widget.sessionId, turn: trace.turn, span: span)),
+      onOpen: (span) => Navigator.of(context).push(
+        StepDetailPage.route(
+          sessionId: widget.sessionId,
+          turn: trace.turn,
+          span: span,
+        ),
+      ),
     );
 
     Widget live(Widget Function(Duration?) child) => trace.running
-        ? LiveElapsed(since: trace.start, skew: widget.skew, builder: (context, elapsed) => child(elapsed))
+        ? LiveElapsed(
+            since: trace.start,
+            skew: widget.skew,
+            builder: (context, elapsed) => child(elapsed),
+          )
         : child(null);
 
     void toggle() => setState(() => _expanded = !_expanded);
     final onOpen = widget.onOpen;
-    final label = AppType.tabular(theme.textTheme.labelMedium!.copyWith(color: dsh.textTertiary));
+    final label = AppType.tabular(
+      theme.textTheme.labelMedium!.copyWith(color: dsh.textTertiary),
+    );
 
     final summary = Padding(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
@@ -1009,7 +1184,11 @@ class _TurnCardState extends State<_TurnCard> {
                 turns: _expanded ? 0.5 : 0,
                 duration: AppMotion.of(context, AppMotion.collapse),
                 curve: AppMotion.collapseCurve,
-                child: Icon(AppIcons.expand, size: 18, color: colors.onSurfaceVariant),
+                child: Icon(
+                  AppIcons.expand,
+                  size: 18,
+                  color: colors.onSurfaceVariant,
+                ),
               ),
             ],
           ),
@@ -1019,14 +1198,20 @@ class _TurnCardState extends State<_TurnCard> {
               prompt,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodyLarge?.copyWith(fontSize: 15, height: 1.5, color: colors.onSurface),
+              style: theme.textTheme.bodyLarge?.copyWith(
+                fontSize: 15,
+                height: 1.5,
+                color: colors.onSurface,
+              ),
             ),
           ],
           if (facts.isNotEmpty) ...[
             const SizedBox(height: 6),
             Text(
               facts.join(' · '),
-              style: AppType.tabular(theme.textTheme.bodySmall!.copyWith(color: dsh.textTertiary)),
+              style: AppType.tabular(
+                theme.textTheme.bodySmall!.copyWith(color: dsh.textTertiary),
+              ),
             ),
           ],
         ],
@@ -1070,7 +1255,9 @@ class _TurnCardState extends State<_TurnCard> {
                       container: true,
                       button: true,
                       expanded: _expanded,
-                      label: _expanded ? l10n.commonCollapse : l10n.hubSessionShowSteps,
+                      label: _expanded
+                          ? l10n.commonCollapse
+                          : l10n.hubSessionShowSteps,
                       child: InkWell(onTap: toggle),
                     ),
                   ),
@@ -1083,7 +1270,11 @@ class _TurnCardState extends State<_TurnCard> {
                 children: [
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Divider(height: 0.5, thickness: 0.5, color: colors.outlineVariant.withValues(alpha: 0.5)),
+                    child: Divider(
+                      height: 0.5,
+                      thickness: 0.5,
+                      color: colors.outlineVariant.withValues(alpha: 0.5),
+                    ),
                   ),
                   const SizedBox(height: 4),
                   live(list),
@@ -1122,30 +1313,76 @@ class _ChangesTabState extends ConsumerState<ChangesTab> {
     if (identical(_inputs, inputs) || _inputs == inputs) return;
     _inputs = inputs;
     _files = sessionChangesOf(tools);
-    final turnOf = <String, int>{
-      for (final trace in turns)
-        for (final span in trace.spans)
-          if (span.callId != null) span.callId!: trace.turn,
-    };
-    _lastTurn = {for (final file in _files) file.shownPath: ?turnOf[file.lastCallId]};
+    _lastTurn = changesLastTurn(_files, turns);
   }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final tools = watchToolItems(ref, widget.sessionId);
+    final turns = ref.watch(
+      chatProvider(widget.sessionId).select((s) => s.turns),
+    );
+    _derive(tools, turns);
+    final files = _files;
+    if (files.isEmpty) {
+      return _Empty(
+        l10n.hubSessionNoChanges,
+        icon: AppIcons.diff,
+        message: l10n.hubSessionShellChangesHint,
+      );
+    }
+    return ChangesList(
+      files: files,
+      lastTurn: _lastTurn,
+      padding: _listPadding(context),
+      sessionId: widget.sessionId,
+      backend: 'dsh',
+    );
+  }
+}
+
+/// The round that last changed each of [files] (by its shown path), from [turns].
+Map<String, int> changesLastTurn(
+  List<FileChange> files,
+  List<TurnTrace> turns,
+) {
+  final turnOf = <String, int>{
+    for (final trace in turns)
+      for (final span in trace.spans)
+        if (span.callId != null) span.callId!: trace.turn,
+  };
+  return {for (final file in files) file.shownPath: ?turnOf[file.lastCallId]};
+}
+
+/// [files] (not empty) as 改动 lists them: how many and how much, then a row per
+/// file opening its merged diff, tagged with the round that last changed it
+/// ([lastTurn]), and where the figures come from.
+class ChangesList extends StatelessWidget {
+  const ChangesList({
+    super.key,
+    required this.files,
+    required this.lastTurn,
+    required this.padding,
+    this.sessionId,
+    this.backend = 'dsh',
+  });
+
+  final List<FileChange> files;
+  final Map<String, int> lastTurn;
+  final EdgeInsetsGeometry padding;
+  final String? sessionId;
+  final String backend;
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final dsh = DshColors.of(context);
-    final tools = watchToolItems(ref, widget.sessionId);
-    final turns = ref.watch(chatProvider(widget.sessionId).select((s) => s.turns));
-    _derive(tools, turns);
-    final files = _files;
-    if (files.isEmpty) {
-      return _Empty(l10n.hubSessionNoChanges, icon: AppIcons.diff, message: l10n.hubSessionShellChangesHint);
-    }
     final added = files.fold(0, (sum, f) => sum + f.added);
     final removed = files.fold(0, (sum, f) => sum + f.removed);
     return ListView(
-      padding: _listPadding(context),
+      padding: padding,
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
@@ -1153,7 +1390,9 @@ class _ChangesTabState extends ConsumerState<ChangesTab> {
             children: [
               Text(
                 l10n.hubSessionFileCount(files.length),
-                style: theme.textTheme.labelLarge?.copyWith(color: dsh.textTertiary),
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: dsh.textTertiary,
+                ),
               ),
               const Spacer(),
               DiffCounts(added: added, removed: removed),
@@ -1171,14 +1410,24 @@ class _ChangesTabState extends ConsumerState<ChangesTab> {
                   title: file.fileName,
                   subtitle: [
                     if (file.directory.isNotEmpty) file.directory,
-                    if (_lastTurn[file.shownPath] case final turn?) l10n.hubSessionTurn(turn),
+                    if (lastTurn[file.shownPath] case final turn?)
+                      l10n.hubSessionTurn(turn),
                     if (file.edits > 1) l10n.hubSessionEditCount(file.edits),
                   ].join(' · '),
-                  trailing: DiffCounts(added: file.added, removed: file.removed),
+                  trailing: DiffCounts(
+                    added: file.added,
+                    removed: file.removed,
+                  ),
                   chevron: true,
-                  onTap: () =>
-                      Navigator.of(context)
-                          .push(ChangeDiffPage.route(files, initialIndex: i, title: l10n.hubSessionChanges)),
+                  onTap: () => Navigator.of(context).push(
+                    ChangeDiffPage.route(
+                      files,
+                      initialIndex: i,
+                      title: l10n.hubSessionChanges,
+                      sessionId: sessionId,
+                      backend: backend,
+                    ),
+                  ),
                 ),
               ),
           ],
@@ -1193,23 +1442,33 @@ class _ChangesTabState extends ConsumerState<ChangesTab> {
 // 进度 (progress)
 
 /// How far [goal] is: its glyph, colour and word, and the rounds it has run.
-IconData goalIcon(SessionGoal goal) => switch (goal.phase) {
+IconData goalIcon(SessionGoal goal) => goalPhaseIcon(goal.phase);
+
+Color goalColor(BuildContext context, SessionGoal goal) =>
+    goalPhaseColor(context, goal.phase);
+
+String goalState(SessionGoal goal) =>
+    goalPhaseState(goal.phase, blockedReason: goal.blockedReason);
+
+/// A goal's glyph, colour and word by its phase (`active` / `paused` / `blocked` /
+/// `complete`), for any agent's goal.
+IconData goalPhaseIcon(String phase) => switch (phase) {
   'complete' => AppIcons.success,
   'blocked' => AppIcons.error,
   'paused' => AppIcons.paused,
   _ => AppIcons.goal,
 };
 
-Color goalColor(BuildContext context, SessionGoal goal) => switch (goal.phase) {
+Color goalPhaseColor(BuildContext context, String phase) => switch (phase) {
   'complete' => DshColors.of(context).success,
   'blocked' => DshColors.of(context).warning,
   'paused' => Theme.of(context).colorScheme.onSurfaceVariant,
   _ => Theme.of(context).colorScheme.primary,
 };
 
-String goalState(SessionGoal goal) => switch (goal.phase) {
+String goalPhaseState(String phase, {String? blockedReason}) => switch (phase) {
   'complete' => appL10n.commonCompleted,
-  'blocked' => switch (goal.blockedReason) {
+  'blocked' => switch (blockedReason) {
     final reason? => appL10n.hubSessionBlockedReason(reason),
     null => appL10n.hubSessionBlocked,
   },
@@ -1232,32 +1491,25 @@ class ProgressTab extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final dsh = DshColors.of(context);
+    final colors = Theme.of(context).colorScheme;
     final panels = ref.watch(sessionPanelsProvider(sessionId));
     final logged = ref.watch(chatProvider(sessionId).select((s) => s.todos));
     final todos = panels.todos ?? logged ?? const <TodoItem>[];
     final goal = panels.goal;
     if (goal == null && todos.isEmpty && !panels.planActive) {
-      return _Empty(l10n.hubSessionNoGoal, icon: AppIcons.todo, message: l10n.hubSessionGoalHint);
+      return _Empty(
+        l10n.hubSessionNoGoal,
+        icon: AppIcons.todo,
+        message: l10n.hubSessionGoalHint,
+      );
     }
-    final done = todos.where((t) => t.status == 'completed').length;
     final sections = <Widget>[
       if (goal != null)
-        ListPageCard(
-          title: l10n.hubSessionGoal,
-          children: [
-            _TextBlock(
-              child: Text(goal.objective, style: theme.textTheme.bodyLarge?.copyWith(fontSize: 15, height: 1.6)),
-            ),
-            ListPageRow(
-              icon: goalIcon(goal),
-              iconColor: goalColor(context, goal),
-              title: goalState(goal),
-              meta: goalRounds(goal),
-            ),
-          ],
+        GoalCard(
+          objective: goal.objective,
+          phase: goal.phase,
+          blockedReason: goal.blockedReason,
+          meta: goalRounds(goal),
         ),
       if (panels.planActive || panels.planPending)
         ListPageCard(
@@ -1265,28 +1517,14 @@ class ProgressTab extends ConsumerWidget {
             ListPageRow(
               icon: AppIcons.planMode,
               iconColor: colors.primary,
-              title: panels.planActive ? l10n.hubSessionPlanMode : l10n.hubSessionPlanSwitching,
+              title: panels.planActive
+                  ? l10n.hubSessionPlanMode
+                  : l10n.hubSessionPlanSwitching,
               subtitle: panels.planActive ? l10n.hubSessionPlanHint : null,
             ),
           ],
         ),
-      if (todos.isNotEmpty)
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
-              child: Row(
-                children: [
-                  Text(l10n.hubSessionTodos, style: theme.textTheme.labelLarge?.copyWith(color: dsh.textTertiary)),
-                  const Spacer(),
-                  TodoProgress(done: done, total: todos.length, barWidth: 64, showLabel: false),
-                ],
-              ),
-            ),
-            ListPageCard(children: [for (final todo in todos) _TodoRow(todo: todo)]),
-          ],
-        ),
+      if (todos.isNotEmpty) TodoListSection(todos: todos),
     ];
     return ListView(
       padding: _listPadding(context),
@@ -1295,6 +1533,84 @@ class ProgressTab extends ConsumerWidget {
           if (i > 0) const SizedBox(height: 24),
           FadeSlideIn(index: i, child: section),
         ],
+      ],
+    );
+  }
+}
+
+/// 目标: what it is after, then how far it is ([phase], see [goalPhaseState]) and
+/// [meta] beside it (the rounds it has run, the budget spent).
+class GoalCard extends StatelessWidget {
+  const GoalCard({
+    super.key,
+    required this.objective,
+    required this.phase,
+    this.blockedReason,
+    this.meta,
+  });
+
+  final String objective;
+  final String phase;
+  final String? blockedReason;
+  final String? meta;
+
+  @override
+  Widget build(BuildContext context) => ListPageCard(
+    title: context.l10n.hubSessionGoal,
+    children: [
+      _TextBlock(
+        child: Text(
+          objective,
+          style: Theme.of(context).textTheme.bodyLarge
+              ?.copyWith(fontSize: 15, height: 1.6),
+        ),
+      ),
+      ListPageRow(
+        icon: goalPhaseIcon(phase),
+        iconColor: goalPhaseColor(context, phase),
+        title: goalPhaseState(phase, blockedReason: blockedReason),
+        meta: meta,
+      ),
+    ],
+  );
+}
+
+/// 待办 with how many are done, then every item ([todos] is not empty).
+class TodoListSection extends StatelessWidget {
+  const TodoListSection({super.key, required this.todos});
+
+  final List<TodoItem> todos;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final done = todos.where((t) => t.status == 'completed').length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+          child: Row(
+            children: [
+              Text(
+                context.l10n.hubSessionTodos,
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: DshColors.of(context).textTertiary,
+                ),
+              ),
+              const Spacer(),
+              TodoProgress(
+                done: done,
+                total: todos.length,
+                barWidth: 64,
+                showLabel: false,
+              ),
+            ],
+          ),
+        ),
+        ListPageCard(
+          children: [for (final todo in todos) _TodoRow(todo: todo)],
+        ),
       ],
     );
   }
@@ -1355,7 +1671,9 @@ class _TodoRow extends StatelessWidget {
                   fontSize: 15,
                   height: 1.45,
                   color: done ? dsh.textTertiary : colors.onSurface,
-                  fontWeight: todo.status == 'in_progress' ? FontWeight.w600 : null,
+                  fontWeight: todo.status == 'in_progress'
+                      ? FontWeight.w600
+                      : null,
                 ),
               ),
             ),
@@ -1384,16 +1702,24 @@ class ContextTab extends ConsumerWidget {
     final usage = ref.watch(sessionUsageProvider(sessionId));
     final model = ref.watch(chatProvider(sessionId).select((s) => s.model));
     final turns = ref.watch(chatProvider(sessionId).select((s) => s.turns));
-    final pricing = model == null ? null : knownPricing['${model.provider}/${model.model}'];
+    final pricing = model == null
+        ? null
+        : knownPricing['${model.provider}/${model.model}'];
     final recent = [
       for (final trace in turns.reversed)
         if (!trace.usage.isEmpty) trace,
     ].take(12).toList();
-    final peak = recent.fold(0, (m, t) => t.usage.total > m ? t.usage.total : m);
+    final peak = recent.fold(
+      0,
+      (m, t) => t.usage.total > m ? t.usage.total : m,
+    );
     final speed = speedFigure(tracesTokensPerSecond(turns));
     // A turn's own line of detail: how long it took, how fast it decoded.
     String? metaOf(TurnTrace trace) {
-      final parts = [if (trace.duration case final duration?) formatSpan(duration), ?turnSpeedLabel(trace)];
+      final parts = [
+        if (trace.duration case final duration?) formatSpan(duration),
+        ?turnSpeedLabel(trace),
+      ];
       return parts.isEmpty ? null : parts.join(' · ');
     }
 
@@ -1419,15 +1745,25 @@ class ContextTab extends ConsumerWidget {
                             width: 52,
                             child: Text(
                               l10n.hubSessionTurn(trace.turn),
-                              style: AppType.tabular(theme.textTheme.bodySmall!.copyWith(color: dsh.textTertiary)),
+                              style: AppType.tabular(
+                                theme.textTheme.bodySmall!.copyWith(
+                                  color: dsh.textTertiary,
+                                ),
+                              ),
                             ),
                           ),
                           Expanded(
                             child: TimelineBar(
                               start: Duration.zero,
-                              duration: Duration(milliseconds: trace.usage.total),
-                              total: Duration(milliseconds: peak <= 0 ? 1 : peak),
-                              color: theme.colorScheme.primary.withValues(alpha: 0.75),
+                              duration: Duration(
+                                milliseconds: trace.usage.total,
+                              ),
+                              total: Duration(
+                                milliseconds: peak <= 0 ? 1 : peak,
+                              ),
+                              color: theme.colorScheme.primary.withValues(
+                                alpha: 0.75,
+                              ),
                               height: 6,
                             ),
                           ),
@@ -1438,7 +1774,9 @@ class ContextTab extends ConsumerWidget {
                               formatTokens(trace.usage.total),
                               textAlign: TextAlign.right,
                               style: AppType.tabular(
-                                theme.textTheme.bodySmall!.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                                theme.textTheme.bodySmall!.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
                               ),
                             ),
                           ),
@@ -1447,9 +1785,15 @@ class ContextTab extends ConsumerWidget {
                             child: Text(
                               trace.usage.cacheHitRate == null
                                   ? ''
-                                  : l10n.hubSessionCacheHit(formatPercent(trace.usage.cacheHitRate!)),
+                                  : l10n.hubSessionCacheHit(
+                                      formatPercent(trace.usage.cacheHitRate!),
+                                    ),
                               textAlign: TextAlign.right,
-                              style: AppType.tabular(theme.textTheme.bodySmall!.copyWith(color: dsh.textTertiary)),
+                              style: AppType.tabular(
+                                theme.textTheme.bodySmall!.copyWith(
+                                  color: dsh.textTertiary,
+                                ),
+                              ),
                             ),
                           ),
                         ],
@@ -1459,7 +1803,11 @@ class ContextTab extends ConsumerWidget {
                           padding: const EdgeInsets.only(top: 4),
                           child: Text(
                             meta,
-                            style: AppType.tabular(theme.textTheme.bodySmall!.copyWith(color: dsh.textTertiary)),
+                            style: AppType.tabular(
+                              theme.textTheme.bodySmall!.copyWith(
+                                color: dsh.textTertiary,
+                              ),
+                            ),
                           ),
                         ),
                     ],
@@ -1494,9 +1842,21 @@ class JobsTab extends ConsumerWidget {
           _Note(l10n.featuresJobsSubtitle),
         ],
       ),
-      _? => _Empty(l10n.featuresJobsEmpty, icon: AppIcons.jobs, message: l10n.featuresJobsEmptyHint),
-      null when jobs.hasError => _Empty(l10n.featuresJobsReadFailed, icon: AppIcons.jobs),
-      null => const Center(child: SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 1.8))),
+      _? => _Empty(
+        l10n.featuresJobsEmpty,
+        icon: AppIcons.jobs,
+        message: l10n.featuresJobsEmptyHint,
+      ),
+      null when jobs.hasError => _Empty(
+        l10n.featuresJobsReadFailed,
+        icon: AppIcons.jobs,
+      ),
+      null => const Center(
+        child: SizedBox.square(
+          dimension: 18,
+          child: CircularProgressIndicator(strokeWidth: 1.8),
+        ),
+      ),
     };
   }
 }
@@ -1526,7 +1886,11 @@ class SubagentsTab extends ConsumerWidget {
     final calls = ref
         .watch(
           chatProvider(sessionId).select(
-            (s) => _DetailItems(s.items.whereType<ToolChatItem>().where((item) => toolKindOf(item) == ToolKind.agent)),
+            (s) => _DetailItems(
+              s.items.whereType<ToolChatItem>().where(
+                (item) => toolKindOf(item) == ToolKind.agent,
+              ),
+            ),
           ),
         )
         .items
@@ -1558,7 +1922,11 @@ class SubagentsTab extends ConsumerWidget {
       padding: _listPadding(context),
       children: [
         if (nodes.isNotEmpty) ...[
-          SubagentTreeCard(title: lineageTitle(nodes), nodes: nodes, onOpen: (node) => _open(context, ref, node)),
+          SubagentTreeCard(
+            title: lineageTitle(nodes),
+            nodes: nodes,
+            onOpen: (node) => _open(context, ref, node),
+          ),
           if (calls.isNotEmpty) const SizedBox(height: 24),
         ],
         if (calls.isNotEmpty)
@@ -1585,7 +1953,8 @@ class SubagentsTab extends ConsumerWidget {
                       final span = spanOf(call.callId);
                       final turn = turnOf(call.callId);
                       final status = switch (call.status) {
-                        _ when view.phoneResult != null => view.phoneResult!.word,
+                        _ when view.phoneResult != null =>
+                          view.phoneResult!.word,
                         ToolStatus.succeeded => l10n.commonCompleted,
                         ToolStatus.failed => l10n.commonFailed,
                         ToolStatus.cancelled => l10n.commonCancelled,
@@ -1601,15 +1970,21 @@ class SubagentsTab extends ConsumerWidget {
                           if (span?.duration case final d?) formatSpan(d),
                           if (turn != null) l10n.hubSessionTurn(turn),
                         ].join(' · '),
-                        subtitleColor: call.status == ToolStatus.failed && (view.phoneResult?.isFault ?? true)
+                        subtitleColor:
+                            call.status == ToolStatus.failed &&
+                                (view.phoneResult?.isFault ?? true)
                             ? dsh.danger
                             : null,
                         chevron: span != null && turn != null,
                         onTap: span == null || turn == null
                             ? null
-                            : () =>
-                                  Navigator.of(context)
-                                      .push(StepDetailPage.route(sessionId: sessionId, turn: turn, span: span)),
+                            : () => Navigator.of(context).push(
+                                StepDetailPage.route(
+                                  sessionId: sessionId,
+                                  turn: turn,
+                                  span: span,
+                                ),
+                              ),
                       );
                     },
                   ),

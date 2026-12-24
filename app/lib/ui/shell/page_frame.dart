@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../desktop/platform.dart';
 import '../../l10n/l10n.dart';
 import '../common/page_hero.dart' show PageHeroTitleScope;
 import '../common/ui_trace.dart';
@@ -15,17 +16,24 @@ import '../theme/theme.dart';
 /// Supplies a custom backdrop to descendant [AppPage] widgets in place of the
 /// default [AppBackdrop] (e.g. 伙伴小屋's scene or custom image behind subpages).
 class AppPageBackdrop extends InheritedWidget {
-  const AppPageBackdrop({super.key, required this.token, required this.builder, required super.child});
+  const AppPageBackdrop({
+    super.key,
+    required this.token,
+    required this.builder,
+    required super.child,
+  });
 
   /// Equality key used to rebuild descendant pages when backdrop inputs change.
   final Object? token;
   final Widget Function(BuildContext context, Widget child) builder;
 
-  static Widget Function(BuildContext context, Widget child)? maybeOf(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<AppPageBackdrop>()?.builder;
+  static Widget Function(BuildContext context, Widget child)? maybeOf(
+    BuildContext context,
+  ) => context.dependOnInheritedWidgetOfExactType<AppPageBackdrop>()?.builder;
 
   @override
-  bool updateShouldNotify(AppPageBackdrop oldWidget) => oldWidget.token != token;
+  bool updateShouldNotify(AppPageBackdrop oldWidget) =>
+      oldWidget.token != token;
 }
 
 /// Frame for every secondary page (settings, engine, remote, diagnostics…).
@@ -152,12 +160,16 @@ class _AppPageState extends State<AppPage> {
     if (_flatRendering) {
       _veilOpacity.value = offset > 0 ? 1 : 0;
       _barOpacity.value = !_hasHeader || offset >= _headlineOffset ? 1 : 0;
-      _header.value = offset < _headerHeight ? const (opacity: 1.0, scale: 1.0) : const (opacity: 0.0, scale: 1.0);
+      _header.value = offset < _headerHeight
+          ? const (opacity: 1.0, scale: 1.0)
+          : const (opacity: 0.0, scale: 1.0);
       return;
     }
     final height = _headerHeight.clamp(40.0, _maxHeaderHeight);
     _veilOpacity.value = (offset / _veilFadeDistance).clamp(0.0, 1.0);
-    _barOpacity.value = _hasHeader ? ((offset - height * 0.4) / 20).clamp(0.0, 1.0) : 1;
+    _barOpacity.value = _hasHeader
+        ? ((offset - height * 0.4) / 20).clamp(0.0, 1.0)
+        : 1;
     _header.value = (
       opacity: (1 - offset / (height * 0.6)).clamp(0.0, 1.0),
       scale: 1 + (-offset / 900).clamp(0.0, 0.1),
@@ -183,7 +195,9 @@ class _AppPageState extends State<AppPage> {
       // are therefore scroll thresholds, independent of safe area and position.
       final headline = _headlineKey.currentContext?.findRenderObject();
       _headlineOffset = headline is RenderBox && headline.hasSize
-          ? headline.localToGlobal(Offset(0, headline.size.height), ancestor: box).dy
+          ? headline
+                .localToGlobal(Offset(0, headline.size.height), ancestor: box)
+                .dy
           : _headerHeight;
     }
     _updateOffset();
@@ -203,7 +217,12 @@ class _AppPageState extends State<AppPage> {
     // keeps the column and the bar's keys clear of the cutout or navigation
     // bar, on both sides alike.
     final inset = sideInsetFor(padding);
-    final side = EdgeInsets.symmetric(horizontal: AppPage.sideFor(MediaQuery.sizeOf(context).width, inset: inset));
+    final side = EdgeInsets.symmetric(
+      horizontal: AppPage.sideFor(
+        MediaQuery.sizeOf(context).width,
+        inset: inset,
+      ),
+    );
     Widget? header;
     if (widget.hero case final hero?) {
       header = hero;
@@ -222,7 +241,9 @@ class _AppPageState extends State<AppPage> {
             if (widget.subtitle case final subtitle?) ...[
               const SizedBox(height: 4),
               DefaultTextStyle.merge(
-                style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
                 child: subtitle,
               ),
             ],
@@ -244,31 +265,41 @@ class _AppPageState extends State<AppPage> {
                 SliverPadding(
                   padding: side,
                   sliver: SliverToBoxAdapter(
-                    child: ValueListenableBuilder<({double opacity, double scale})>(
-                      valueListenable: _header,
-                      // In flat mode a partial hero scroll keeps the whole header; in
-                      // fluid mode its original fade and pull scale stay continuous.
-                      builder: (context, chrome, child) => Opacity(
-                        opacity: chrome.opacity,
-                        alwaysIncludeSemantics: true,
-                        child: TickerMode(
-                          enabled: chrome.opacity > 0,
-                          child: Transform.scale(
-                            scale: chrome.scale,
-                            alignment: AlignmentDirectional.topStart,
-                            child: child,
+                    child:
+                        ValueListenableBuilder<
+                          ({double opacity, double scale})
+                        >(
+                          valueListenable: _header,
+                          // In flat mode a partial hero scroll keeps the whole header; in
+                          // fluid mode its original fade and pull scale stay continuous.
+                          builder: (context, chrome, child) => Opacity(
+                            opacity: chrome.opacity,
+                            alwaysIncludeSemantics: true,
+                            child: TickerMode(
+                              enabled: chrome.opacity > 0,
+                              child: Transform.scale(
+                                scale: chrome.scale,
+                                alignment: AlignmentDirectional.topStart,
+                                child: child,
+                              ),
+                            ),
+                          ),
+                          child: KeyedSubtree(
+                            key: _headerKey,
+                            child: PageHeroTitleScope(
+                              titleKey: _headlineKey,
+                              child: header,
+                            ),
                           ),
                         ),
-                      ),
-                      child: KeyedSubtree(
-                        key: _headerKey,
-                        child: PageHeroTitleScope(titleKey: _headlineKey, child: header),
-                      ),
-                    ),
                   ),
                 ),
-              for (final sliver in widget.slivers) SliverPadding(padding: side, sliver: sliver),
-              if (widget.padBottom) SliverToBoxAdapter(child: SizedBox(height: padding.bottom + 32)),
+              for (final sliver in widget.slivers)
+                SliverPadding(padding: side, sliver: sliver),
+              if (widget.padBottom)
+                SliverToBoxAdapter(
+                  child: SizedBox(height: padding.bottom + 32),
+                ),
             ],
           ),
           Positioned(
@@ -279,7 +310,8 @@ class _AppPageState extends State<AppPage> {
             bottom: widget.solidBar && customBackdrop == null ? 0 : null,
             child: ValueListenableBuilder<double>(
               valueListenable: _veilOpacity,
-              builder: (context, opacity, child) => Opacity(opacity: opacity, child: child),
+              builder: (context, opacity, child) =>
+                  Opacity(opacity: opacity, child: child),
               child: customBackdrop != null
                   ? IgnorePointer(
                       child: SizedBox(
@@ -289,7 +321,11 @@ class _AppPageState extends State<AppPage> {
                           decoration: BoxDecoration(
                             gradient: featherFade(
                               color: DshSurfaces.of(context).backdropTop
-                                  .withValues(alpha: theme.brightness == Brightness.dark ? 0.86 : 0.88),
+                                  .withValues(
+                                    alpha: theme.brightness == Brightness.dark
+                                        ? 0.86
+                                        : 0.88,
+                                  ),
                               height: top + 12,
                               solidUntil: top - 4,
                             ),
@@ -297,7 +333,9 @@ class _AppPageState extends State<AppPage> {
                         ),
                       ),
                     )
-                  : (widget.solidBar ? BackdropVeil.top(height: top, feather: 12) : TopFade(height: top + 12)),
+                  : (widget.solidBar
+                        ? BackdropVeil.top(height: top, feather: 12)
+                        : TopFade(height: top + 12)),
             ),
           ),
           Positioned(
@@ -315,17 +353,24 @@ class _AppPageState extends State<AppPage> {
                     widthFactor: 1,
                     child:
                         widget.leading ??
-                        GlassIconButton(
-                          icon: AppIcons.back,
-                          tooltip: l10n.commonBack,
-                          onPressed: () => Navigator.of(context).maybePop(),
-                        ),
+                        // The first page of a part of the desktop window has nowhere to go back to.
+                        (isDesktop && ModalRoute.of(context)?.canPop == false
+                            ? const SizedBox(width: 44)
+                            : GlassIconButton(
+                                icon: AppIcons.back,
+                                tooltip: l10n.commonBack,
+                                onPressed: () =>
+                                    Navigator.of(context).maybePop(),
+                              )),
                   ),
                   middle: ValueListenableBuilder<double>(
                     valueListenable: _barOpacity,
                     builder: (context, opacity, child) => Opacity(
                       opacity: opacity,
-                      child: Transform.translate(offset: Offset(0, 6 * (1 - opacity)), child: child),
+                      child: Transform.translate(
+                        offset: Offset(0, 6 * (1 - opacity)),
+                        child: child,
+                      ),
                     ),
                     child: Semantics(
                       header: !_hasHeader,
@@ -340,7 +385,11 @@ class _AppPageState extends State<AppPage> {
                   ),
                   trailing: widget.actions.isEmpty
                       ? const SizedBox(width: 44)
-                      : Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: widget.actions),
+                      : Row(
+                          mainAxisSize: MainAxisSize.min,
+                          spacing: 8,
+                          children: widget.actions,
+                        ),
                 ),
               ),
             ),
@@ -350,7 +399,9 @@ class _AppPageState extends State<AppPage> {
     );
     final page = AnnotatedRegion<SystemUiOverlayStyle>(
       value: dshSystemOverlay(theme.brightness),
-      child: customBackdrop != null ? customBackdrop(context, scaffold) : AppBackdrop(child: scaffold),
+      child: customBackdrop != null
+          ? customBackdrop(context, scaffold)
+          : AppBackdrop(child: scaffold),
     );
     return UiTrace(scope: 'page', child: page);
   }
@@ -403,7 +454,13 @@ class GlassIconButton extends StatelessWidget {
         child: Center(
           child:
               glyph ??
-              Icon(icon, size: iconSize, color: enabled ? scheme.onSurface : DshColors.of(context).textDisabled),
+              Icon(
+                icon,
+                size: iconSize,
+                color: enabled
+                    ? scheme.onSurface
+                    : DshColors.of(context).textDisabled,
+              ),
         ),
       ),
     );
@@ -417,7 +474,12 @@ class GlassIconButton extends StatelessWidget {
       );
     }
     if (tooltip case final tip?) button = Tooltip(message: tip, child: button);
-    return Semantics(button: true, enabled: enabled, label: tooltip, child: button);
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      label: tooltip,
+      child: button,
+    );
   }
 }
 
@@ -434,7 +496,12 @@ class PageSectionLabel extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
       child: Semantics(
         header: true,
-        child: Text(text, style: theme.textTheme.labelLarge?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+        child: Text(
+          text,
+          style: theme.textTheme.labelLarge?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
       ),
     );
   }

@@ -27622,10 +27622,10 @@ class L10nKo extends L10n {
       '선택한 채팅과 하위 서브 에이전트 채팅이 영구 삭제되며 되돌릴 수 없어요.\n\n작업 폴더, 파일, 분기된 채팅, 공유 첨부 파일, 클라우드 공유는 그대로 남아요(클라우드 공유는 별도로 삭제해야 해요). 실행 중이거나 예약 작업이 있는 채팅은 건너뛰어요.';
 
   @override
-  String get shellDeleteActiveGoalWarning => "이 대화에 활성 목표가 있어요. 대화와 함께 삭제돼요.";
+  String get shellDeleteOwnerChanged => '호스트나 연결이 바뀌어 이전 확인이 무효가 되었어요. 취소한 뒤 다시 진행해 주세요.';
 
   @override
-  String get shellDeleteOwnerChanged => '호스트나 연결이 바뀌어 이전 확인이 무효가 되었어요. 취소한 뒤 다시 진행해 주세요.';
+  String get shellDeleteActiveGoalWarning => '이 대화에 활성 목표가 있어요. 대화와 함께 삭제돼요.';
 
   @override
   String get shellDeletingChats => '채팅 삭제 중…';

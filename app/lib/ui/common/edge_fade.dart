@@ -11,7 +11,7 @@ import 'package:flutter/rendering.dart';
 
 import '../theme/motion.dart';
 
-/// 横向滚动区域两端还有内容时,那一端淡出 [extent]。
+/// 横向滚动区域两端还有内容时,那一端淡出 24。
 ///
 /// 只听自己那一层(depth 0)的滚动通知,不拦截,外层照常收到。
 class HorizontalEdgeFade extends StatefulWidget {
@@ -36,7 +36,6 @@ class _HorizontalEdgeFadeState extends State<HorizontalEdgeFade> {
 
   bool _onMetrics(ScrollMetrics metrics) {
     if (metrics.axis != Axis.horizontal) return false;
-    // The mask paints physical edges. A reversed list starts on the right.
     final reversed = metrics.axisDirection == AxisDirection.left;
     final start = _edge(reversed ? metrics.extentAfter : metrics.extentBefore);
     final end = _edge(reversed ? metrics.extentBefore : metrics.extentAfter);

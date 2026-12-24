@@ -499,8 +499,28 @@ void main() {
       await tester.pump();
       expect(calls, ['setRefreshRateMode auto', 'setRefreshRateMode max']);
     });
-  });
 
+    testWidgets(
+      'leaving max for auto starts inactive, as the native side does',
+      (tester) async {
+        final calls = record();
+        final service = RefreshRateService.instance;
+        service.start();
+        frames(10, cadence, from: blink);
+        await service.setMode(RefreshRateMode.max);
+        await service.setMode(RefreshRateMode.auto);
+        await tester.pump();
+        expect(calls, [
+          'setRefreshRateMode auto',
+          'setFrameActive true',
+          'setRefreshRateMode max',
+          'setRefreshRateMode auto',
+        ]);
+        await tester.pump(RefreshRateService.idleAfter);
+        expect(calls.length, 4);
+      },
+    );
+  });
   for (final os in ['android', 'ohos']) {
     for (final mode in [RefreshRateMode.system, RefreshRateMode.max]) {
       testWidgets('$os releases active frames on auto → ${mode.name} → auto', (

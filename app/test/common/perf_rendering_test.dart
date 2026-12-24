@@ -7,7 +7,6 @@ import 'package:dsh_app/ui/theme/backdrop_frame.dart';
 import 'package:dsh_app/ui/theme/theme.dart';
 import 'package:dsh_app/wallpaper/clip_texture.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show ShaderMaskLayer;
 import 'package:flutter_test/flutter_test.dart';
 
 class _FakeClipTexture extends ChangeNotifier implements ClipTexture {

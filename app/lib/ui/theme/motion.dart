@@ -61,13 +61,19 @@ abstract final class AppMotion {
 
   /// 弹簧,时长 + 回弹,用系统弹簧的默认值:回弹 0 最通用,0.15 几乎看不出在弹,
   /// 超过 0.4 就夸张了。按压落位。
-  static final pressSpring = SpringDescription.withDurationAndBounce(duration: const Duration(milliseconds: 150));
+  static final pressSpring = SpringDescription.withDurationAndBounce(
+    duration: const Duration(milliseconds: 150),
+  );
 
   /// 尺寸、位置变化的落位。
-  static final layoutSpring = SpringDescription.withDurationAndBounce(duration: const Duration(milliseconds: 350));
+  static final layoutSpring = SpringDescription.withDurationAndBounce(
+    duration: const Duration(milliseconds: 350),
+  );
 
   /// 跟手之后的落位:弹层、返回手势。
-  static final sheetSpring = SpringDescription.withDurationAndBounce(duration: const Duration(milliseconds: 500));
+  static final sheetSpring = SpringDescription.withDurationAndBounce(
+    duration: const Duration(milliseconds: 500),
+  );
 
   /// 甩出去的抽屉:这里才有一点"活"气。
   static final flingSpring = SpringDescription.withDurationAndBounce(
@@ -140,7 +146,8 @@ abstract final class AppMotion {
   }
 
   /// 拉过头时的橡皮筋:手指拉出 [x],东西只走这么多,越拉越沉,不会超过 [limit]。
-  static double rubberBand(double x, {double limit = 48}) => (1 - 1 / (x * 0.55 / limit + 1)) * limit;
+  static double rubberBand(double x, {double limit = 48}) =>
+      (1 - 1 / (x * 0.55 / limit + 1)) * limit;
 
   /// 页面级的步骤切换(引导各步、启动页 → 主页)。
   static const page = Duration(milliseconds: 300);
@@ -172,37 +179,63 @@ abstract final class AppMotion {
   /// 这一档只加位移、缩放和按压光晕这类便宜的效果,不加模糊和离屏层;关掉时界面
   /// 和没有这一档时完全一样。
   static bool fluid(BuildContext context) =>
-      !reduced(context) && (context.dependOnInheritedWidgetOfExactType<AppMotionScope>()?.fluid ?? false);
+      !reduced(context) &&
+      (context.dependOnInheritedWidgetOfExactType<AppMotionScope>()?.fluid ??
+          false);
 
-  /// Lightweight rendering can drop decorative compositing while retaining scroll state.
-  static bool flatRendering(BuildContext context) => context.dependOnInheritedWidgetOfExactType<AppMotionScope>()?.flatRendering ?? false;
+  /// The lightweight profile with blur and motion both off. Keep static decoration
+  /// off the scroll compositing path without changing the scrollable's identity.
+  static bool flatRendering(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<AppMotionScope>()
+          ?.flatRendering ??
+      false;
 
   /// 渐进边缘模糊（设置 → 性能 → 动效细节），系统移除动画时一定是否。
   static bool progressiveBlur(BuildContext context) =>
-      !reduced(context) && (context.dependOnInheritedWidgetOfExactType<AppMotionScope>()?.progressiveBlur ?? false);
+      !reduced(context) &&
+      (context
+              .dependOnInheritedWidgetOfExactType<AppMotionScope>()
+              ?.progressiveBlur ??
+          false);
 
   /// 思考与执行状态文字扫光（设置 → 性能 → 动效细节），系统移除动画时一定是否。
   static bool textShimmer(BuildContext context) =>
-      !reduced(context) && (context.dependOnInheritedWidgetOfExactType<AppMotionScope>()?.textShimmer ?? false);
+      !reduced(context) &&
+      (context
+              .dependOnInheritedWidgetOfExactType<AppMotionScope>()
+              ?.textShimmer ??
+          false);
 
   /// 标题与状态切换文字乱序出场（设置 → 性能 → 动效细节，默认关闭），系统移除动画时一定是否。
   static bool textScramble(BuildContext context) =>
-      !reduced(context) && (context.dependOnInheritedWidgetOfExactType<AppMotionScope>()?.textScramble ?? false);
+      !reduced(context) &&
+      (context
+              .dependOnInheritedWidgetOfExactType<AppMotionScope>()
+              ?.textScramble ??
+          false);
 
   /// 弹出与展开工具栏弹簧动效（设置 → 性能 → 动效细节），系统移除动画时一定是否。
   static bool dynamicToolbar(BuildContext context) =>
-      !reduced(context) && (context.dependOnInheritedWidgetOfExactType<AppMotionScope>()?.dynamicToolbar ?? false);
+      !reduced(context) &&
+      (context
+              .dependOnInheritedWidgetOfExactType<AppMotionScope>()
+              ?.dynamicToolbar ??
+          false);
 
   /// 灵动档下列表拉过头时回弹;否则交给平台默认(null)。别用在聊天列表和它里面的
   /// 滚动区:回弹不发 OverscrollNotification,`OverscrollForwarder` 会失效。
-  static ScrollPhysics? scrollPhysics(BuildContext context) =>
-      fluid(context) ? const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()) : null;
+  static ScrollPhysics? scrollPhysics(BuildContext context) => fluid(context)
+      ? const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics())
+      : null;
 
   /// 系统是否要求减少动画。
-  static bool reduced(BuildContext context) => MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+  static bool reduced(BuildContext context) =>
+      MediaQuery.maybeDisableAnimationsOf(context) ?? false;
 
   /// 按系统设置取时长:要求减少动画时返回 0。
-  static Duration of(BuildContext context, Duration duration) => reduced(context) ? Duration.zero : duration;
+  static Duration of(BuildContext context, Duration duration) =>
+      reduced(context) ? Duration.zero : duration;
 }
 
 /// 告诉子树当前的动效开关（[AppMotion.fluid] 及 4 项精细动效）。挂在 `MaterialApp.builder` 里；
@@ -243,15 +276,19 @@ class AppMotionScope extends InheritedWidget {
 /// 中途改目标的,用 [AppMotion.settle],别用这个。
 class SpringCurve extends Curve {
   /// [within]:离终点多近算停稳。
-  SpringCurve(SpringDescription spring, {double within = 0.002}) : this._(SpringSimulation(spring, 0, 1, 0), within);
+  SpringCurve(SpringDescription spring, {double within = 0.002})
+    : this._(SpringSimulation(spring, 0, 1, 0), within);
 
-  SpringCurve._(this._simulation, double within) : _seconds = _settleSeconds(_simulation, within);
+  SpringCurve._(this._simulation, double within)
+    : _seconds = _settleSeconds(_simulation, within);
 
   final SpringSimulation _simulation;
   final double _seconds;
 
   /// 配套的动画时长。
-  Duration get duration => Duration(microseconds: (_seconds * Duration.microsecondsPerSecond).round());
+  Duration get duration => Duration(
+    microseconds: (_seconds * Duration.microsecondsPerSecond).round(),
+  );
 
   /// 进入 [within] 之内且不再离开的时刻。
   static double _settleSeconds(SpringSimulation simulation, double within) {

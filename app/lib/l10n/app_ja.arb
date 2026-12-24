@@ -8361,6 +8361,7 @@
   "shellDeleteChatsConfirmation": "{count}件のチャットを完全に削除しますか？",
   "shellDeleteWarning": "選択したチャットとそのサブエージェントチャットを完全に削除します。この操作は元に戻せません。\n\n作業フォルダ、ファイル、フォークしたチャット、共有添付ファイル、クラウド共有は残ります（クラウド共有は個別に削除が必要です）。実行中またはスケジュールタスク付きのチャットはスキップされます。",
   "shellDeleteOwnerChanged": "ホストまたは接続が変更されたため、元の確認は無効になりました。キャンセルしてやり直してください。",
+  "shellDeleteActiveGoalWarning": "このチャットには進行中の目標があります。チャットと一緒に削除されます。",
   "shellDeletingChats": "チャットを削除しています…",
   "shellChatsDeleted": "{count}件のチャットを完全に削除しました",
   "shellDeletePartial": "{deleted}件を削除、{failed}件が失敗しました",

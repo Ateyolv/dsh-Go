@@ -8361,6 +8361,7 @@
   "shellDeleteChatsConfirmation": "{count, plural, one{¿Eliminar permanentemente 1 chat?} other{¿Eliminar permanentemente {count} chats?}}",
   "shellDeleteWarning": "Se eliminarán permanentemente los chats seleccionados y sus chats de subagentes. Esta acción no se puede deshacer.\n\nLas carpetas de trabajo, archivos, bifurcaciones, adjuntos compartidos y enlaces en la nube se conservan (elimina los enlaces en la nube aparte). Los chats en ejecución o con tareas programadas se omitirán.",
   "shellDeleteOwnerChanged": "Cambió el host o la conexión. Cancela e inicia la eliminación de nuevo.",
+  "shellDeleteActiveGoalWarning": "Este chat tiene un objetivo activo. Se eliminará junto con el chat.",
   "shellDeletingChats": "Eliminando chats…",
   "shellChatsDeleted": "{count, plural, one{1 chat eliminado permanentemente} other{{count} chats eliminados permanentemente}}",
   "shellDeletePartial": "{deleted, plural, one{1 chat eliminado} other{{deleted} chats eliminados}}; {failed, plural, one{1 con error} other{{failed} con error}}",

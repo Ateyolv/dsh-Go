@@ -27571,10 +27571,10 @@ class L10nJa extends L10n {
       '選択したチャットとそのサブエージェントチャットを完全に削除します。この操作は元に戻せません。\n\n作業フォルダ、ファイル、フォークしたチャット、共有添付ファイル、クラウド共有は残ります（クラウド共有は個別に削除が必要です）。実行中またはスケジュールタスク付きのチャットはスキップされます。';
 
   @override
-  String get shellDeleteActiveGoalWarning => "このチャットには進行中の目標があります。チャットと一緒に削除されます。";
+  String get shellDeleteOwnerChanged => 'ホストまたは接続が変更されたため、元の確認は無効になりました。キャンセルしてやり直してください。';
 
   @override
-  String get shellDeleteOwnerChanged => 'ホストまたは接続が変更されたため、元の確認は無効になりました。キャンセルしてやり直してください。';
+  String get shellDeleteActiveGoalWarning => 'このチャットには進行中の目標があります。チャットと一緒に削除されます。';
 
   @override
   String get shellDeletingChats => 'チャットを削除しています…';

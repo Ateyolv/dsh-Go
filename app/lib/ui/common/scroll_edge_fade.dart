@@ -7,6 +7,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'edge_fade.dart';
+import '../theme/motion.dart';
 
 class ScrollEdgeFade extends StatefulWidget {
   const ScrollEdgeFade({super.key, required this.child});
@@ -25,7 +26,8 @@ class _ScrollEdgeFadeState extends State<ScrollEdgeFade> {
   double _bottom = 0;
   bool _flatRendering = false;
 
-  static double _edge(double extent) => extent < 1 ? 0 : math.min(extent / ScrollEdgeFade.extent, 1);
+  static double _edge(double extent) =>
+      extent < 1 ? 0 : math.min(extent / ScrollEdgeFade.extent, 1);
 
   bool _onScroll(ScrollMetrics metrics, int depth) {
     if (depth != 0 || metrics.axis != Axis.vertical) return false;
@@ -43,19 +45,19 @@ class _ScrollEdgeFadeState extends State<ScrollEdgeFade> {
   Widget build(BuildContext context) {
     _flatRendering = AppMotion.flatRendering(context);
     return NotificationListener<ScrollMetricsNotification>(
-    onNotification: (n) => _onScroll(n.metrics, n.depth),
-    child: NotificationListener<ScrollNotification>(
       onNotification: (n) => _onScroll(n.metrics, n.depth),
-      // Always in the tree: the child keeps its state as the edges change,
-      // and draws without a mask layer while nothing overflows.
-      child: EdgeFadeMask(
-        start: _flatRendering ? 0 : _top,
-        end: _flatRendering ? 0 : _bottom,
-        axis: Axis.vertical,
-        extent: ScrollEdgeFade.extent,
-        child: widget.child,
+      child: NotificationListener<ScrollNotification>(
+        onNotification: (n) => _onScroll(n.metrics, n.depth),
+        // Always in the tree: the child keeps its state as the edges change,
+        // and draws without a mask layer while nothing overflows.
+        child: EdgeFadeMask(
+          start: _flatRendering ? 0 : _top,
+          end: _flatRendering ? 0 : _bottom,
+          axis: Axis.vertical,
+          extent: ScrollEdgeFade.extent,
+          child: widget.child,
+        ),
       ),
-    ),
     );
   }
 }

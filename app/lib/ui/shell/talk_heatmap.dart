@@ -23,6 +23,7 @@ import 'package:intl/intl.dart';
 
 import '../../feel/feel.dart';
 import '../../l10n/l10n.dart';
+import '../../performance/refresh_rate.dart';
 import '../../state/talk_backfill.dart';
 import '../../state/talk_days_state.dart';
 import '../../state/visit_days_state.dart';
@@ -36,9 +37,17 @@ import '../theme/theme.dart';
 /// down each column, then across.
 @immutable
 class HeatYear {
-  factory HeatYear(DateTime today, {required int firstDayOfWeek, int weeks = 53}) {
+  factory HeatYear(
+    DateTime today, {
+    required int firstDayOfWeek,
+    int weeks = 53,
+  }) {
     final row = (today.weekday % 7 - firstDayOfWeek) % 7;
-    return HeatYear._(DateTime(today.year, today.month, today.day - row - (weeks - 1) * 7), weeks, (weeks - 1) * 7 + row);
+    return HeatYear._(
+      DateTime(today.year, today.month, today.day - row - (weeks - 1) * 7),
+      weeks,
+      (weeks - 1) * 7 + row,
+    );
   }
 
   const HeatYear._(this.start, this.weeks, this.today);
@@ -50,25 +59,33 @@ class HeatYear {
   /// Today's square, the last one drawn.
   final int today;
 
-  DateTime dayAt(int square) => DateTime(start.year, start.month, start.day + square);
+  DateTime dayAt(int square) =>
+      DateTime(start.year, start.month, start.day + square);
 }
 
 /// The turns that fill a square: the 90th percentile of the days talked, and
 /// at least four, so a day of one turn stays pale. A day or two of long
 /// sessions doesn't wash every other day out.
 int heatCap(Iterable<int> turns) {
-  final talked = [for (final n in turns) if (n > 0) n]..sort();
+  final talked = [
+    for (final n in turns)
+      if (n > 0) n,
+  ]..sort();
   if (talked.isEmpty) return 4;
   return math.max(4, talked[math.max(0, (talked.length * 0.9).ceil() - 1)]);
 }
 
 /// How deep a day's square is: 0 for no turns, then 1 to 4 against [cap].
-int heatShade(int turns, int cap) => turns <= 0 ? 0 : math.min(4, (4 * turns / cap).ceil());
+int heatShade(int turns, int cap) =>
+    turns <= 0 ? 0 : math.min(4, (4 * turns / cap).ceil());
 
 /// The five shades, palest (no turns) first: the theme's primary, deepening.
 List<Color> heatColors(ColorScheme scheme) => [
-  scheme.onSurface.withValues(alpha: scheme.brightness == Brightness.dark ? 0.09 : 0.065),
-  for (final a in const [0.28, 0.5, 0.74, 1.0]) scheme.primary.withValues(alpha: a),
+  scheme.onSurface.withValues(
+    alpha: scheme.brightness == Brightness.dark ? 0.09 : 0.065,
+  ),
+  for (final a in const [0.28, 0.5, 0.74, 1.0])
+    scheme.primary.withValues(alpha: a),
 ];
 
 const _gap = 3.0;
@@ -95,16 +112,31 @@ class TalkHeatmap extends ConsumerStatefulWidget {
   ConsumerState<TalkHeatmap> createState() => _TalkHeatmapState();
 }
 
-class _TalkHeatmapState extends ConsumerState<TalkHeatmap> with TickerProviderStateMixin {
+class _TalkHeatmapState extends ConsumerState<TalkHeatmap>
+    with TickerProviderStateMixin {
   /// The squares coming up, 0 to 1 across [_span].
-  late final _ripple = AnimationController(vsync: this, duration: Duration(milliseconds: _span.ceil()));
+  late final _ripple = AnimationController(
+    vsync: this,
+    duration: Duration(milliseconds: _span.ceil()),
+  );
 
   /// Today's square deepening.
-  late final _grow = AnimationController(vsync: this, duration: const Duration(milliseconds: 900), value: 1);
+  late final _grow = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+    value: 1,
+  );
 
   /// A square picked, or let go.
-  late final _pick = AnimationController(vsync: this, duration: AppMotion.thumbCurve.duration, value: 1);
-  late final _picking = CurvedAnimation(parent: _pick, curve: AppMotion.thumbCurve);
+  late final _pick = AnimationController(
+    vsync: this,
+    duration: AppMotion.thumbCurve.duration,
+    value: 1,
+  );
+  late final _picking = CurvedAnimation(
+    parent: _pick,
+    curve: AppMotion.thumbCurve,
+  );
   final _scroll = ScrollController();
   final _key = GlobalKey();
 
@@ -143,14 +175,20 @@ class _TalkHeatmapState extends ConsumerState<TalkHeatmap> with TickerProviderSt
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      ref.listenManual(talkDaysProvider, (_, talk) => _load(talk), fireImmediately: true);
+      ref.listenManual(
+        talkDaysProvider,
+        (_, talk) => _load(talk),
+        fireImmediately: true,
+      );
       unawaited(ref.read(talkBackfillProvider).run());
     });
   }
 
   /// Draws [shades], easing there from what is drawn once the squares are up.
   List<double> _shadesFor(List<int> shades) {
-    if (_drawn.length != shades.length || !_began || AppMotion.reduced(context)) {
+    if (_drawn.length != shades.length ||
+        !_began ||
+        AppMotion.reduced(context)) {
       _aim = shades;
       _easing.stop();
       return _drawn = [for (final shade in shades) shade.toDouble()];
@@ -166,7 +204,8 @@ class _TalkHeatmapState extends ConsumerState<TalkHeatmap> with TickerProviderSt
   }
 
   void _ease(Duration elapsed) {
-    final dt = (elapsed - _eased).inMicroseconds / Duration.microsecondsPerSecond;
+    final dt =
+        (elapsed - _eased).inMicroseconds / Duration.microsecondsPerSecond;
     _eased = elapsed;
     final k = 1 - math.exp(-dt / 0.16);
     var moving = false;
@@ -199,12 +238,15 @@ class _TalkHeatmapState extends ConsumerState<TalkHeatmap> with TickerProviderSt
       setState(() => _from = seen);
     }
     // Once the sheet has risen, a beat after today's bubble starts to light.
-    _wait = Timer(AppMotion.of(context, AppMotion.sheetIn + AppMotion.quick), () {
-      if (!mounted) return;
-      _sheet = Scrollable.maybeOf(context)?.position;
-      _sheet?.addListener(_begin);
-      _begin();
-    });
+    _wait = Timer(
+      AppMotion.of(context, AppMotion.sheetIn + AppMotion.quick),
+      () {
+        if (!mounted) return;
+        _sheet = Scrollable.maybeOf(context)?.position;
+        _sheet?.addListener(_begin);
+        _begin();
+      },
+    );
   }
 
   /// Plays the ripple once the squares are in sight; today's turns have been
@@ -288,11 +330,19 @@ class _TalkHeatmapState extends ConsumerState<TalkHeatmap> with TickerProviderSt
     // Scrolled from the right: today's column is at 0.
     final col = square ~/ 7;
     final weeks = (_lastYear?.weeks ?? 53);
-    final target = ((weeks - 1 - col) * pitch - position.viewportDimension / 2 + pitch / 2).clamp(0.0, position.maxScrollExtent);
+    final target =
+        ((weeks - 1 - col) * pitch - position.viewportDimension / 2 + pitch / 2)
+            .clamp(0.0, position.maxScrollExtent);
     if (AppMotion.reduced(context)) {
       _scroll.jumpTo(target);
     } else {
-      unawaited(_scroll.animateTo(target, duration: AppMotion.slow, curve: AppMotion.glide));
+      unawaited(
+        _scroll.animateTo(
+          target,
+          duration: AppMotion.slow,
+          curve: AppMotion.glide,
+        ),
+      );
     }
   }
 
@@ -306,8 +356,14 @@ class _TalkHeatmapState extends ConsumerState<TalkHeatmap> with TickerProviderSt
     final locale = Localizations.localeOf(context).toLanguageTag();
     final talk = ref.watch(talkDaysProvider);
     final now = ref.watch(visitClockProvider)();
-    final year = _lastYear = HeatYear(now, firstDayOfWeek: local.firstDayOfWeekIndex);
-    final turns = [for (var i = 0; i <= year.today; i++) talk.days[dayKey(year.dayAt(i))] ?? 0];
+    final year = _lastYear = HeatYear(
+      now,
+      firstDayOfWeek: local.firstDayOfWeekIndex,
+    );
+    final turns = [
+      for (var i = 0; i <= year.today; i++)
+        talk.days[dayKey(year.dayAt(i))] ?? 0,
+    ];
     final cap = heatCap(turns);
     final shades = _shadesFor([for (final n in turns) heatShade(n, cap)]);
     final colors = heatColors(scheme);
@@ -322,15 +378,21 @@ class _TalkHeatmapState extends ConsumerState<TalkHeatmap> with TickerProviderSt
     int? square(DateTime? day) {
       if (day == null) return null;
       final i = DateTime.utc(day.year, day.month, day.day)
-          .difference(DateTime.utc(year.start.year, year.start.month, year.start.day))
+          .difference(
+            DateTime.utc(year.start.year, year.start.month, year.start.day),
+          )
           .inDays;
       return i >= 0 && i <= year.today ? i : null;
     }
 
     final picked = square(_picked);
     // Until today's square deepens, the count is what it was when last looked at.
-    final shown = picked != null ? turns[picked] : total - (from == null || _rolled ? 0 : turns[year.today] - from);
-    final label = picked == null ? l10n.talkHeatPastYear : DateFormat.MMMEd(locale).format(year.dayAt(picked));
+    final shown = picked != null
+        ? turns[picked]
+        : total - (from == null || _rolled ? 0 : turns[year.today] - from);
+    final label = picked == null
+        ? l10n.talkHeatPastYear
+        : DateFormat.MMMEd(locale).format(year.dayAt(picked));
     final muted = scheme.onSurfaceVariant;
 
     return LayoutBuilder(
@@ -339,7 +401,9 @@ class _TalkHeatmapState extends ConsumerState<TalkHeatmap> with TickerProviderSt
         final fits = (width - 2 * _pad + _gap) / year.weeks - _gap;
         // The whole year, if it fits at a size to read; else about twenty weeks in view.
         final whole = fits >= 10;
-        final cell = whole ? math.min(fits, 14.0) : ((width - 2 * _pad + _gap) / 20 - _gap).clamp(10.0, 14.0);
+        final cell = whole
+            ? math.min(fits, 14.0)
+            : ((width - 2 * _pad + _gap) / 20 - _gap).clamp(10.0, 14.0);
         final pitch = cell + _gap;
         final gridHeight = 7 * pitch - _gap + 2 * _pad;
 
@@ -371,23 +435,29 @@ class _TalkHeatmapState extends ConsumerState<TalkHeatmap> with TickerProviderSt
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTapUp: (d) => _pickSquare(squareAt(d.localPosition)),
-                  onLongPressStart: (d) => _pickSquare(squareAt(d.localPosition), scrub: true),
-                  onLongPressMoveUpdate: (d) => _pickSquare(squareAt(d.localPosition), scrub: true),
-                  child: CustomPaint(
-                    painter: _HeatPainter(
-                      shades: shades,
-                      redraw: _redraw,
-                      today: year.today,
-                      cell: cell,
-                      colors: colors,
-                      ink: scheme.onSurface,
-                      ripple: _ripple,
-                      shown: _began,
-                      grow: _grow,
-                      growFrom: from == null ? null : heatShade(from, cap).toDouble(),
-                      pick: _picking,
-                      picked: picked,
-                      dropped: square(_dropped),
+                  onLongPressStart: (d) =>
+                      _pickSquare(squareAt(d.localPosition), scrub: true),
+                  onLongPressMoveUpdate: (d) =>
+                      _pickSquare(squareAt(d.localPosition), scrub: true),
+                  child: RepaintBoundary(
+                    child: CustomPaint(
+                      painter: _HeatPainter(
+                        shades: shades,
+                        redraw: _redraw,
+                        today: year.today,
+                        cell: cell,
+                        colors: colors,
+                        ink: scheme.onSurface,
+                        ripple: _ripple,
+                        shown: _began,
+                        grow: _grow,
+                        growFrom: from == null
+                            ? null
+                            : heatShade(from, cap).toDouble(),
+                        pick: _picking,
+                        picked: picked,
+                        dropped: square(_dropped),
+                      ),
                     ),
                   ),
                 ),
@@ -415,10 +485,17 @@ class _TalkHeatmapState extends ConsumerState<TalkHeatmap> with TickerProviderSt
                       children: [
                         SlidingNumber(
                           shown,
-                          style: TextStyle(fontSize: 22, fontWeight: FontWeight.w500, color: scheme.onSurface),
+                          style: TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.w500,
+                            color: scheme.onSurface,
+                          ),
                         ),
                         const SizedBox(width: 4),
-                        Text(l10n.talkHeatTurnsUnit(shown), style: TextStyle(fontSize: 12, color: muted)),
+                        Text(
+                          l10n.talkHeatTurnsUnit(shown),
+                          style: TextStyle(fontSize: 12, color: muted),
+                        ),
                       ],
                     ),
                   ),
@@ -428,7 +505,8 @@ class _TalkHeatmapState extends ConsumerState<TalkHeatmap> with TickerProviderSt
             const SizedBox(height: 10),
             Semantics(
               container: true,
-              label: '${l10n.talkHeatPastYear} $total ${l10n.talkHeatTurnsUnit(total)}',
+              label:
+                  '${l10n.talkHeatPastYear} $total ${l10n.talkHeatTurnsUnit(total)}',
               child: ExcludeSemantics(
                 child: Row(
                   key: _key,
@@ -443,12 +521,21 @@ class _TalkHeatmapState extends ConsumerState<TalkHeatmap> with TickerProviderSt
                           for (final weekday in const [1, 3, 5])
                             Positioned(
                               left: 0,
-                              top: _monthRow + _pad + (weekday - local.firstDayOfWeekIndex) % 7 * pitch,
+                              top:
+                                  _monthRow +
+                                  _pad +
+                                  (weekday - local.firstDayOfWeekIndex) %
+                                      7 *
+                                      pitch,
                               height: cell,
                               child: Center(
                                 child: Text(
                                   local.narrowWeekdays[weekday],
-                                  style: TextStyle(fontSize: 10, height: 1, color: muted),
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    height: 1,
+                                    color: muted,
+                                  ),
                                 ),
                               ),
                             ),
@@ -478,22 +565,33 @@ class _TalkHeatmapState extends ConsumerState<TalkHeatmap> with TickerProviderSt
                 Expanded(
                   child: AnimatedSwitcher(
                     duration: AppMotion.of(context, AppMotion.standard),
-                    layoutBuilder: (current, previous) =>
-                        Stack(alignment: AlignmentDirectional.centerStart, children: [...previous, ?current]),
+                    layoutBuilder: (current, previous) => Stack(
+                      alignment: AlignmentDirectional.centerStart,
+                      children: [...previous, ?current],
+                    ),
                     child: talk.filling
                         ? _Breathing(
                             key: const ValueKey('filling'),
-                            child: Text(l10n.talkHeatFilling, style: TextStyle(fontSize: 12, color: muted)),
+                            child: Text(
+                              l10n.talkHeatFilling,
+                              style: TextStyle(fontSize: 12, color: muted),
+                            ),
                           )
                         : best < 0
-                        ? Text(l10n.talkHeatEmpty, key: const ValueKey('empty'), style: TextStyle(fontSize: 12, color: muted))
+                        ? Text(
+                            l10n.talkHeatEmpty,
+                            key: const ValueKey('empty'),
+                            style: TextStyle(fontSize: 12, color: muted),
+                          )
                         : Pressable(
                             key: const ValueKey('best'),
                             onTap: () => _show(best, pitch),
                             haptic: false,
                             child: Text(
                               l10n.talkHeatBest(turns[best]),
-                              style: AppType.tabular(TextStyle(fontSize: 12, color: muted)),
+                              style: AppType.tabular(
+                                TextStyle(fontSize: 12, color: muted),
+                              ),
                             ),
                           ),
                   ),
@@ -518,7 +616,8 @@ class _TalkHeatmapState extends ConsumerState<TalkHeatmap> with TickerProviderSt
         if (day.day == 1 && col * 7 + row <= year.today) out.add((col, day));
       }
     }
-    if (out.isEmpty || out.first.$1 >= 3) out.insert(0, (0, DateTime(year.start.year, year.start.month)));
+    if (out.isEmpty || out.first.$1 >= 3)
+      out.insert(0, (0, DateTime(year.start.year, year.start.month)));
     return out;
   }
 }
@@ -538,12 +637,22 @@ class _Swap extends StatelessWidget {
     transitionBuilder: (child, animation) => FadeTransition(
       opacity: animation,
       child: SlideTransition(
-        position: Tween(begin: const Offset(0, 0.35), end: Offset.zero).animate(animation),
+        position: Tween(
+          begin: const Offset(0, 0.35),
+          end: Offset.zero,
+        ).animate(animation),
         child: child,
       ),
     ),
-    layoutBuilder: (current, previous) => Stack(alignment: Alignment.topLeft, children: [...previous, ?current]),
-    child: Text(text, key: ValueKey(text), style: style, maxLines: 1, overflow: TextOverflow.ellipsis),
+    layoutBuilder: (current, previous) =>
+        Stack(alignment: Alignment.topLeft, children: [...previous, ?current]),
+    child: Text(
+      text,
+      key: ValueKey(text),
+      style: style,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    ),
   );
 }
 
@@ -557,34 +666,48 @@ class _Breathing extends StatefulWidget {
   State<_Breathing> createState() => _BreathingState();
 }
 
-class _BreathingState extends State<_Breathing> with SingleTickerProviderStateMixin {
-  late final _breath = AnimationController(vsync: this, duration: AppMotion.breath);
+class _BreathingState extends State<_Breathing>
+    with SingleTickerProviderStateMixin {
+  late final _breath = AnimationController(
+    vsync: this,
+    duration: AppMotion.breath,
+  );
+  final _passiveMotion = PassiveMotionHandle();
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (AppMotion.reduced(context)) {
+    final reduced = AppMotion.reduced(context);
+    if (reduced) {
       _breath.value = 1;
     } else if (!_breath.isAnimating) {
       unawaited(_breath.repeat(reverse: true));
     }
+    _passiveMotion.setActive(!reduced && TickerMode.valuesOf(context).enabled);
   }
 
   @override
   void dispose() {
+    _passiveMotion.dispose();
     _breath.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) => FadeTransition(
-    opacity: _breath.drive(Tween(begin: 0.45, end: 1.0).chain(CurveTween(curve: Curves.easeInOut))),
+    opacity: _breath.drive(
+      Tween(begin: 0.45, end: 1.0).chain(CurveTween(curve: Curves.easeInOut)),
+    ),
     child: widget.child,
   );
 }
 
 class _Legend extends StatelessWidget {
-  const _Legend({required this.colors, required this.cell, required this.muted});
+  const _Legend({
+    required this.colors,
+    required this.cell,
+    required this.muted,
+  });
 
   final List<Color> colors;
   final double cell;
@@ -604,7 +727,10 @@ class _Legend extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 1.5),
               child: DecoratedBox(
-                decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(cell * 0.28)),
+                decoration: BoxDecoration(
+                  color: color,
+                  borderRadius: BorderRadius.circular(cell * 0.28),
+                ),
                 child: SizedBox.square(dimension: cell),
               ),
             ),
@@ -670,18 +796,26 @@ class _HeatPainter extends CustomPainter {
     final ring = Paint()..style = PaintingStyle.stroke;
     final radius = Radius.circular(cell * 0.28);
 
-    RRect box(int i, double side, [double outset = 0]) => RRect.fromRectAndRadius(
-      Rect.fromCenter(
-        center: Offset(_pad + i ~/ 7 * pitch + cell / 2, _pad + i % 7 * pitch + cell / 2),
-        width: side,
-        height: side,
-      ),
-      radius * (side / cell) + Radius.circular(outset),
-    );
+    RRect box(int i, double side, [double outset = 0]) =>
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(
+            center: Offset(
+              _pad + i ~/ 7 * pitch + cell / 2,
+              _pad + i % 7 * pitch + cell / 2,
+            ),
+            width: side,
+            height: side,
+          ),
+          radius * (side / cell) + Radius.circular(outset),
+        );
 
     Color tint(double shade) {
       final low = shade.floor().clamp(0, 4);
-      return Color.lerp(colors[low], colors[math.min(4, low + 1)], shade - low)!;
+      return Color.lerp(
+        colors[low],
+        colors[math.min(4, low + 1)],
+        shade - low,
+      )!;
     }
 
     /// How far [i] has come up in the ripple, 0 to 1.
@@ -689,7 +823,10 @@ class _HeatPainter extends CustomPainter {
       if (done) return 1;
       final dx = (i ~/ 7 - tc).toDouble();
       final dy = (i % 7 - tr).toDouble();
-      return ((ms - math.sqrt(dx * dx + dy * dy) * _step) / _rise).clamp(0.0, 1.0);
+      return ((ms - math.sqrt(dx * dx + dy * dy) * _step) / _rise).clamp(
+        0.0,
+        1.0,
+      );
     }
 
     final g = grow.value;
@@ -701,7 +838,9 @@ class _HeatPainter extends CustomPainter {
         ? 1.0
         : g < 0.15
         ? 1 - g
-        : 0.85 + 0.15 * Curves.easeOut.transform(rise) + 0.3 * math.sin(math.pi * rise);
+        : 0.85 +
+              0.15 * Curves.easeOut.transform(rise) +
+              0.3 * math.sin(math.pi * rise);
 
     /// [i]'s colour and size, as it comes up in the ripple.
     (Color, double) look(int i) {
@@ -710,7 +849,10 @@ class _HeatPainter extends CustomPainter {
       var shade = shades[i];
       var scale = 1.0;
       if (i == today && from != null) {
-        shade = from + (shade - from) * const Interval(0.2, 0.55, curve: Curves.easeOut).transform(g);
+        shade =
+            from +
+            (shade - from) *
+                const Interval(0.2, 0.55, curve: Curves.easeOut).transform(g);
         scale = todayScale;
       }
       var color = tint(shade);
@@ -718,9 +860,19 @@ class _HeatPainter extends CustomPainter {
       // Comes up small and pale, swells a touch past its size, and its colour
       // washes in behind a passing glint.
       scale *= 0.35 + 0.65 * Curves.easeOutBack.transform(e);
-      color = Color.lerp(colors[0], color, Curves.easeOutCubic.transform(((e - 0.15) / 0.85).clamp(0, 1)))!;
-      if (shade > 0) color = Color.lerp(color, Colors.white, 0.18 * math.sin(math.pi * e))!;
-      return (color.withValues(alpha: color.a * Curves.easeOut.transform(math.min(1, e * 1.8))), scale);
+      color = Color.lerp(
+        colors[0],
+        color,
+        Curves.easeOutCubic.transform(((e - 0.15) / 0.85).clamp(0, 1)),
+      )!;
+      if (shade > 0)
+        color = Color.lerp(color, Colors.white, 0.18 * math.sin(math.pi * e))!;
+      return (
+        color.withValues(
+          alpha: color.a * Curves.easeOut.transform(math.min(1, e * 1.8)),
+        ),
+        scale,
+      );
     }
 
     /// Draws [i], [lift]ed (picked) by 0 to 1.
@@ -749,7 +901,9 @@ class _HeatPainter extends CustomPainter {
       if (i != today && i != picked && i != dropped) draw(i);
     }
     // A ring goes out from today as it deepens.
-    final wave = from == null ? 0.0 : const Interval(0.25, 1, curve: Curves.easeOutCubic).transform(g);
+    final wave = from == null
+        ? 0.0
+        : const Interval(0.25, 1, curve: Curves.easeOutCubic).transform(g);
     if (wave > 0 && wave < 1) {
       ring
         ..strokeWidth = 1.4
