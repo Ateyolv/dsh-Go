@@ -15,6 +15,7 @@ import '../../../l10n/l10n.dart';
 import '../../../state/cot_translation_state.dart';
 import '../../../state/sessions_state.dart';
 import '../../common/edge_fade.dart';
+import '../../common/decorative_shader_mask.dart;
 import '../../common/expand_reveal.dart';
 import '../../common/pressable.dart';
 import '../../common/smooth_size.dart';
@@ -165,7 +166,7 @@ class _ThinkingPillState extends State<ThinkingPill> {
         if (preview.isNotEmpty) ...[
           const StreamDot(),
           Expanded(
-            child: ShaderMask(
+            child: DecorativeShaderMask(
               blendMode: BlendMode.dstIn,
               shaderCallback: (rect) => LinearGradient(
                 colors: const [Colors.black, Colors.transparent],
@@ -579,7 +580,7 @@ class _FluidTickerState extends State<_FluidTicker> with SingleTickerProviderSta
         return SizedBox(
           width: width,
           height: window,
-          child: ShaderMask(
+          child: DecorativeShaderMask(
             blendMode: BlendMode.dstIn,
             shaderCallback: (rect) {
               final soft = overflows ? (lineHeight * 0.7 / rect.height).clamp(0.0, 0.5) : 0.0;

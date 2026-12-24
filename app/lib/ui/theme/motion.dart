@@ -174,6 +174,9 @@ abstract final class AppMotion {
   static bool fluid(BuildContext context) =>
       !reduced(context) && (context.dependOnInheritedWidgetOfExactType<AppMotionScope>()?.fluid ?? false);
 
+  /// Lightweight rendering can drop decorative compositing while retaining scroll state.
+  static bool flatRendering(BuildContext context) => context.dependOnInheritedWidgetOfExactType<AppMotionScope>()?.flatRendering ?? false;
+
   /// 渐进边缘模糊（设置 → 性能 → 动效细节），系统移除动画时一定是否。
   static bool progressiveBlur(BuildContext context) =>
       !reduced(context) && (context.dependOnInheritedWidgetOfExactType<AppMotionScope>()?.progressiveBlur ?? false);
@@ -208,6 +211,7 @@ class AppMotionScope extends InheritedWidget {
   const AppMotionScope({
     super.key,
     required this.fluid,
+    this.flatRendering = false,
     this.progressiveBlur = false,
     this.textShimmer = false,
     this.textScramble = false,
@@ -216,6 +220,7 @@ class AppMotionScope extends InheritedWidget {
   });
 
   final bool fluid;
+  final bool flatRendering;
   final bool progressiveBlur;
   final bool textShimmer;
   final bool textScramble;
@@ -224,6 +229,7 @@ class AppMotionScope extends InheritedWidget {
   @override
   bool updateShouldNotify(AppMotionScope oldWidget) =>
       fluid != oldWidget.fluid ||
+      flatRendering != oldWidget.flatRendering ||
       progressiveBlur != oldWidget.progressiveBlur ||
       textShimmer != oldWidget.textShimmer ||
       textScramble != oldWidget.textScramble ||

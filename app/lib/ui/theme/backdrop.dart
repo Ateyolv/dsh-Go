@@ -62,12 +62,6 @@ class _AppBackdropState extends State<AppBackdrop> {
   _PackShown? _shown;
 
   @override
-  void initState() {
-    super.initState();
-    ProgressiveBlur.warmUp();
-  }
-
-  @override
   void dispose() {
     _shown?.dispose();
     super.dispose();
@@ -87,6 +81,7 @@ class _AppBackdropState extends State<AppBackdrop> {
   Widget build(BuildContext context) {
     final s = DshSurfaces.of(context);
     final picture = widget.picture;
+    final flatColor = picture == null ? _flatBackdropColor(context, s) : null;
     var pack = _PackLook.of(context);
     // The wallpaper comes first: the pack's picture isn't even decoded under it.
     final key = picture == null ? pack?.key : null;
@@ -99,6 +94,7 @@ class _AppBackdropState extends State<AppBackdrop> {
     return _BackdropScope(
       picture: picture,
       pack: pack,
+      solidColor: flatColor,
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -106,15 +102,16 @@ class _AppBackdropState extends State<AppBackdrop> {
             child: IgnorePointer(
               child: RepaintBoundary(
                 child: CustomPaint(
-                  painter: _BackdropPainter(
-                    top: s.backdropTop,
-                    bottom: s.backdropBottom,
-                    glowPrimary: widget.glow ? s.glowPrimary : null,
-                    glowSecondary: widget.glow ? s.glowSecondary : null,
-                    picture: picture,
-                    pack: pack,
-                    pixelRatio: MediaQuery.maybeDevicePixelRatioOf(context) ?? 1.0,
-                  ),
+                  painter: flatColor == null
+                      ? _BackdropPainter(
+                          top: s.backdropTop,
+                          bottom: s.backdropBottom,
+                          glowPrimary: widget.glow ? s.glowPrimary : null,
+                          glowSecondary: widget.glow ? s.glowSecondary : null,
+                          picture: picture,
+                          pack: pack,
+                        )
+                      : _SolidBackdropPainter(flatColor),
                 ),
               ),
             ),
@@ -235,27 +232,23 @@ class BackdropLiveView extends StatelessWidget {
   final BackdropLive live;
 
   @override
-  Widget build(BuildContext context) => CustomPaint(
-    size: Size.infinite,
-    painter: _LiveOnlyPainter(live, MediaQuery.maybeDevicePixelRatioOf(context) ?? 1.0),
-  );
+  Widget build(BuildContext context) => CustomPaint(size: Size.infinite, painter: _LiveOnlyPainter(live));
 }
 
 class _LiveOnlyPainter extends CustomPainter {
-  _LiveOnlyPainter(this.live, this.pixelRatio) : super(repaint: live.frames);
+  _LiveOnlyPainter(this.live) : super(repaint: live.frames);
 
   final BackdropLive live;
-  final double pixelRatio;
 
   @override
   void paint(Canvas canvas, Size size) {
     final frame = live.frames.value;
     if (frame == null || size.isEmpty) return;
-    _BackdropPainter.paintLive(canvas, size, live, frame, pixelRatio: pixelRatio);
+    _BackdropPainter.paintLive(canvas, size, live, frame);
   }
 
   @override
-  bool shouldRepaint(_LiveOnlyPainter old) => old.live != live || old.pixelRatio != pixelRatio;
+  bool shouldRepaint(_LiveOnlyPainter old) => old.live != live;
 }
 
 /// [video] laid over a page [area] large, as the bake lays its still: the screen-shaped part of
@@ -313,9 +306,8 @@ class _ClipLayer extends StatelessWidget {
         ),
       );
       if (video.sigma > 0) {
-        final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1.0;
         videoFrame = ImageFiltered(
-          imageFilter: WallpaperBake.blurFilter(video.sigma, dpr, tileMode: ui.TileMode.clamp),
+          imageFilter: ui.ImageFilter.blur(sigmaX: video.sigma, sigmaY: video.sigma, tileMode: ui.TileMode.clamp),
           child: videoFrame,
         );
       }
@@ -935,17 +927,37 @@ abstract final class _PatternTiles {
   }
 }
 
+// A palette-only pack can have no _PackLook and still own the background colors.
+Color? _flatBackdropColor(BuildContext context, DshSurfaces surfaces) =>
+    AppMotion.flatRendering(context) && !surfaces.hasWallpaper && DshThemeStyle.of(context).pack == null
+    ? Theme.of(context).colorScheme.surface
+    : null;
+
 /// What the nearest [AppBackdrop] paints, for the [BackdropVeil]s over it.
 class _BackdropScope extends InheritedWidget {
-  const _BackdropScope({required this.picture, required this.pack, required super.child});
+  const _BackdropScope({required this.picture, required this.pack, required this.solidColor, required super.child});
 
   final BackdropPicture? picture;
   final _PackLook? pack;
+  final Color? solidColor;
 
   static _BackdropScope? of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<_BackdropScope>();
 
   @override
-  bool updateShouldNotify(_BackdropScope old) => old.picture != picture || old.pack != pack;
+  bool updateShouldNotify(_BackdropScope old) =>
+      old.picture != picture || old.pack != pack || old.solidColor != solidColor;
+}
+
+class _SolidBackdropPainter extends CustomPainter {
+  const _SolidBackdropPainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) => canvas.drawRect(Offset.zero & size, Paint()..color = color);
+
+  @override
+  bool shouldRepaint(_SolidBackdropPainter old) => old.color != color;
 }
 
 /// [AppBackdrop] 的一角:同一张背景,只画底部 [solidHeight] + [feather] 这一条,
@@ -963,44 +975,30 @@ class BackdropVeil extends StatelessWidget {
   const BackdropVeil({
     super.key,
     required this.solidHeight,
-    double? feather,
-    this.featherListenable,
+    this.feather = 14,
     this.glow = true,
     this.progressiveBlur = false,
     this.blurSigma = 8,
-  }) : _feather = feather ?? 14,
-       fromTop = false;
+  }) : fromTop = false;
 
   /// 顶部版:从顶边往下 [height] 实心,再往下 [feather] 缓缓淡出(页面顶栏
   /// 后面)。同样要铺满整页、和页面左上角对齐。
   BackdropVeil.top({
     super.key,
     required double height,
-    double? feather,
-    this.featherListenable,
+    this.feather = 14,
     this.glow = true,
     this.progressiveBlur = false,
     this.blurSigma = 8,
   }) : solidHeight = _FixedHeight(height),
-       _feather = feather ?? 14,
        fromTop = true;
-
-  /// Maps a 0..1 progress [ValueListenable] into a feather height listenable so
-  /// dynamic scroll veils repaint without rebuilding [BackdropVeil].
-  static ValueListenable<double> lerpFeather(ValueListenable<double> progress, double begin, double end) =>
-      _LerpDoubleListenable(progress, begin, end);
 
   /// 从底边往上实心的高度。由页面布局在排好浮动控件时写入:遮罩画在布局
   /// 之后,不经过重建,这一帧就按新高度画,和控件严丝合缝。
   final ValueListenable<double> solidHeight;
 
-  final double _feather;
-
   /// 实心区之外(底部版在上、顶部版在下)的淡出高度。
-  double get feather => featherListenable?.value ?? _feather;
-
-  /// 可选动态羽化高度监听源；传入时覆盖 [feather]，仅触发重绘而不重建组件树。
-  final ValueListenable<double>? featherListenable;
+  final double feather;
   final bool glow;
 
   /// 在羽化淡出区下方叠一层 [ProgressiveBlur]（受 `AppMotion.progressiveBlur` 门控）。
@@ -1017,16 +1015,16 @@ class BackdropVeil extends StatelessWidget {
     final s = DshSurfaces.of(context);
     final frame = BackdropFrame.maybeOf(context);
     final scope = _BackdropScope.of(context);
+    final flatColor = scope == null ? _flatBackdropColor(context, s) : scope.solidColor;
     final area = frame?.area ?? MediaQuery.sizeOf(context);
     final origin = frame?.origin ?? Offset.zero;
-    final pixelRatio = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1.0;
-    final featherSignal = featherListenable ?? _FixedHeight(_feather);
     final band = CustomPaint(
       size: Size.infinite,
       painter: _VeilPainter(
         solidHeight: solidHeight,
-        feather: featherSignal,
+        feather: feather,
         fromTop: fromTop,
+        solidColor: flatColor,
         backdrop: _BackdropPainter(
           top: s.backdropTop,
           bottom: s.backdropBottom,
@@ -1038,7 +1036,6 @@ class BackdropVeil extends StatelessWidget {
           // The backdrop's own, its decoded picture with it; a band with no backdrop over it
           // still gets the theme's glows and texture.
           pack: scope == null ? _PackLook.of(context) : scope.pack,
-          pixelRatio: pixelRatio,
         ),
       ),
     );
@@ -1050,12 +1047,7 @@ class BackdropVeil extends StatelessWidget {
             fit: StackFit.expand,
             children: [
               if (useProgressiveBlur)
-                _ProgressiveVeilBlur(
-                  solidHeight: solidHeight,
-                  feather: featherSignal,
-                  fromTop: fromTop,
-                  maxSigma: blurSigma,
-                ),
+                _ProgressiveVeilBlur(solidHeight: solidHeight, feather: feather, fromTop: fromTop, maxSigma: blurSigma),
               if (video == null)
                 band
               else
@@ -1075,7 +1067,7 @@ class BackdropVeil extends StatelessWidget {
                   area: area,
                   origin: origin,
                   solidHeight: solidHeight,
-                  feather: featherSignal,
+                  feather: feather,
                   fromTop: fromTop,
                 ),
             ],
@@ -1099,47 +1091,36 @@ class _ProgressiveVeilBlur extends StatelessWidget {
   });
 
   final ValueListenable<double> solidHeight;
-  final ValueListenable<double> feather;
+  final double feather;
   final bool fromTop;
   final double maxSigma;
 
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder<double>(
-    valueListenable: feather,
-    builder: (context, f, _) {
-      if (f <= 0) return const SizedBox.shrink();
-      return CustomSingleChildLayout(
-        delegate: _ProgressiveVeilBlurDelegate(solidHeight: solidHeight, feather: feather, fromTop: fromTop),
-        // LayoutBuilder runs synchronously inside CustomSingleChildLayout's layout
-        // pass whenever solidHeight changes the overlap in 0..6, keeping
-        // occludedEdge exact without triggering setState during performLayout.
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final overlap = math.min(math.max(0.0, solidHeight.value), 6.0);
-            return ProgressiveBlur(
-              direction: fromTop ? AxisDirection.up : AxisDirection.down,
-              height: constraints.maxHeight,
-              maxSigma: maxSigma,
-              occludedEdge: math.max(0.0, overlap - 1.0),
-            );
-          },
-        ),
-      );
-    },
-  );
+  Widget build(BuildContext context) {
+    if (feather <= 0) return const SizedBox.shrink();
+    final maxBlurHeight = feather + 6.0;
+    return CustomSingleChildLayout(
+      delegate: _ProgressiveVeilBlurDelegate(solidHeight: solidHeight, feather: feather, fromTop: fromTop),
+      child: ProgressiveBlur(
+        direction: fromTop ? AxisDirection.up : AxisDirection.down,
+        height: maxBlurHeight,
+        maxSigma: maxSigma,
+      ),
+    );
+  }
 }
 
 class _ProgressiveVeilBlurDelegate extends SingleChildLayoutDelegate {
   _ProgressiveVeilBlurDelegate({required this.solidHeight, required this.feather, required this.fromTop})
-    : super(relayout: feather is _FixedHeight ? solidHeight : Listenable.merge([solidHeight, feather]));
+    : super(relayout: solidHeight);
 
   final ValueListenable<double> solidHeight;
-  final ValueListenable<double> feather;
+  final double feather;
   final bool fromTop;
 
   double get _overlap => math.min(math.max(0.0, solidHeight.value), 6.0);
 
-  double get _blurHeight => solidHeight.value + feather.value <= 0 ? 0.0 : feather.value + _overlap;
+  double get _blurHeight => solidHeight.value + feather <= 0 ? 0.0 : feather + _overlap;
 
   @override
   BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
@@ -1174,34 +1155,31 @@ class _VideoBand extends StatelessWidget {
   final Size area;
   final Offset origin;
   final ValueListenable<double> solidHeight;
-  final ValueListenable<double> feather;
+  final double feather;
   final bool fromTop;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final page = constraints.biggest;
-      final listenable = feather is _FixedHeight ? solidHeight : Listenable.merge([solidHeight, feather]);
-      return ListenableBuilder(
-        listenable: listenable,
-        builder: (context, _) {
-          final solid = solidHeight.value;
-          final f = feather.value;
-          final band = (solid + f).clamp(0.0, page.height);
+      return ValueListenableBuilder<double>(
+        valueListenable: solidHeight,
+        builder: (context, solid, _) {
+          final band = (solid + feather).clamp(0.0, page.height);
           if (band <= 0) return const SizedBox.shrink();
           final rect = fromTop
               ? Rect.fromLTWH(0, 0, page.width, band)
               : Rect.fromLTWH(0, page.height - band, page.width, band);
-          final cushion = f > 0 ? _VeilPainter.edgeCushion : 0.0;
+          final cushion = feather > 0 ? _VeilPainter.edgeCushion : 0.0;
           // The clip's open edge on a whole device pixel: a fractional one is rounded out by the
           // engine, and that extra row read as a hairline across the page above the bar.
           final dpr = MediaQuery.devicePixelRatioOf(context);
           final maskedRect = fromTop
               ? Rect.fromLTRB(0, 0, page.width, math.min(page.height, ((rect.bottom + cushion) * dpr).ceil() / dpr))
               : Rect.fromLTRB(0, math.max(0.0, ((rect.top - cushion) * dpr).floor() / dpr), page.width, page.height);
-          final edge = (f / band).clamp(0.0, 1.0);
+          final edge = (feather / band).clamp(0.0, 1.0);
           // The veil's eased ramp, as a mask over the band.
-          final samples = f > 16 ? 16 : 8;
+          final samples = feather > 16 ? 16 : 8;
           final stops = <double>[];
           final colors = <Color>[];
           for (var i = 0; i <= samples; i++) {
@@ -1222,25 +1200,24 @@ class _VideoBand extends StatelessWidget {
           final pad = math.max(cushion, video.sigma > 0 ? 3 * video.sigma : 0.0);
           final sample = bandInArea.inflate(pad).intersect(Offset.zero & area);
           if (sample.isEmpty) return const SizedBox.shrink();
-          // Anchor the ShaderMask directly to the pixel-snapped [maskedRect] so the
-          // offscreen dstIn layer allocates only the ~100dp band instead of the full
-          // screen, while [edgeCushion] keeps every rounded-out boundary strictly at alpha 0.
-          final localRect = rect.shift(-maskedRect.topLeft);
-          return Stack(
-            fit: StackFit.expand,
-            children: [
-              Positioned.fromRect(
-                rect: maskedRect,
-                child: FadeTransition(
-                  opacity: fade,
-                  child: ShaderMask(
-                    blendMode: BlendMode.dstIn,
-                    shaderCallback: (_) => LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: colors,
-                      stops: stops,
-                    ).createShader(localRect),
+          // The mask spans the whole page, not just the band: every pixel of the band's layer,
+          // rounded-out edges included, is multiplied by it, and outside the ramp that is 0
+          // (as [_VeilPainter] covers its layer with drawPaint).
+          return FadeTransition(
+            opacity: fade,
+            child: ShaderMask(
+              blendMode: BlendMode.dstIn,
+              shaderCallback: (_) => LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: colors,
+                stops: stops,
+              ).createShader(rect),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Positioned.fromRect(
+                    rect: maskedRect,
                     child: ClipRect(
                       child: OverflowBox(
                         alignment: Alignment.topLeft,
@@ -1255,39 +1232,14 @@ class _VideoBand extends StatelessWidget {
                       ),
                     ),
                   ),
-                ),
+                ],
               ),
-            ],
+            ),
           );
         },
       );
     },
   );
-}
-
-/// Linearly maps a 0..1 [ValueListenable] onto [begin]..[end] without allocating state.
-class _LerpDoubleListenable implements ValueListenable<double> {
-  const _LerpDoubleListenable(this.source, this.begin, this.end);
-
-  final ValueListenable<double> source;
-  final double begin;
-  final double end;
-
-  @override
-  double get value => begin + (end - begin) * source.value;
-
-  @override
-  void addListener(VoidCallback listener) => source.addListener(listener);
-
-  @override
-  void removeListener(VoidCallback listener) => source.removeListener(listener);
-
-  @override
-  bool operator ==(Object other) =>
-      other is _LerpDoubleListenable && other.source == source && other.begin == begin && other.end == end;
-
-  @override
-  int get hashCode => Object.hash(source, begin, end);
 }
 
 /// A fixed height for [BackdropVeil.top].
@@ -1312,18 +1264,18 @@ class _FixedHeight implements ValueListenable<double> {
 
 /// [BackdropVeil] 的一条:底部实心,往上缓缓淡出(顶部版反过来)。
 class _VeilPainter extends CustomPainter {
-  _VeilPainter({required this.solidHeight, required this.feather, required this.backdrop, this.fromTop = false})
-    : super(repaint: _repaintOf(solidHeight, feather, backdrop.signals));
-
-  static Listenable _repaintOf(ValueListenable<double> solidHeight, ValueListenable<double> feather, Listenable? bg) {
-    final dynamicFeather = feather is! _FixedHeight;
-    if (!dynamicFeather && bg == null) return solidHeight;
-    return Listenable.merge([solidHeight, if (dynamicFeather) feather, ?bg]);
-  }
+  _VeilPainter({
+    required this.solidHeight,
+    required this.feather,
+    required this.backdrop,
+    this.solidColor,
+    this.fromTop = false,
+  }) : super(repaint: backdrop.signals == null ? solidHeight : Listenable.merge([solidHeight, backdrop.signals]));
 
   final ValueListenable<double> solidHeight;
-  final ValueListenable<double> feather;
+  final double feather;
   final _BackdropPainter backdrop;
+  final Color? solidColor;
   final bool fromTop;
 
   /// Transparent cushion beyond the feathered edge so Impeller's rounded-out
@@ -1332,15 +1284,55 @@ class _VeilPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final f = feather.value;
-    final band = (solidHeight.value + f).clamp(0.0, size.height);
+    final solid = solidColor;
+    final band = (solidHeight.value + feather).clamp(0.0, size.height);
     if (band <= 0) return;
     final rect = fromTop
         ? Rect.fromLTWH(0, 0, size.width, band)
         : Rect.fromLTWH(0, size.height - band, size.width, band);
-    final fade = (f / band).clamp(0.0, 1.0);
+    if (solid != null) {
+      if (feather <= 0) {
+        canvas.drawRect(rect, Paint()..color = solid);
+        return;
+      }
+      final fade = (feather / band).clamp(0.0, 1.0);
+      final colors = <Color>[];
+      final stops = <double>[];
+      if (fromTop) {
+        stops.add(0);
+        colors.add(solid);
+      }
+      for (var i = 0; i <= 8; i++) {
+        final t = i / 8;
+        stops.add(fromTop ? 1 - fade + fade * t : fade * t);
+        colors.add(solid.withValues(alpha: Curves.easeInOutCubic.transform(fromTop ? 1 - t : t)));
+      }
+      if (!fromTop) {
+        stops.add(1);
+        colors.add(solid);
+      }
+      canvas.drawRect(
+        rect,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: colors,
+            stops: stops,
+          ).createShader(rect),
+      );
+      return;
+    }
+    if (feather <= 0) {
+      canvas.save();
+      canvas.clipRect(rect);
+      backdrop.paint(canvas, size);
+      canvas.restore();
+      return;
+    }
+    final fade = (feather / band).clamp(0.0, 1.0);
     // Eased ramp: a linear one reads as a crease at both ends.
-    final samples = f > 16 ? 16 : 8;
+    final samples = feather > 16 ? 16 : 8;
     final stops = <double>[];
     final colors = <Color>[];
     if (fromTop) {
@@ -1359,9 +1351,8 @@ class _VeilPainter extends CustomPainter {
     }
 
     canvas.saveLayer(rect, Paint());
-    if (f <= 0) canvas.clipRect(rect);
-    // Paint only the veil band of the backdrop so live animated blurs filter the strip, not the whole screen.
-    backdrop.paintRegion(canvas, size, rect);
+    // The whole backdrop from the page's top, so the band lines up with it.
+    backdrop.paint(canvas, size);
     // Cover the entire subpass (including any rounded-out fractional edge) with
     // the clamped gradient anchored to [rect] so every pixel beyond the feather
     // boundary multiplies strictly to alpha == 0 while keeping [saveLayer] at
@@ -1382,6 +1373,7 @@ class _VeilPainter extends CustomPainter {
   @override
   bool shouldRepaint(_VeilPainter old) =>
       old.solidHeight != solidHeight ||
+      old.solidColor != solidColor ||
       old.feather != feather ||
       old.fromTop != fromTop ||
       backdrop.shouldRepaint(old.backdrop);
@@ -1397,23 +1389,11 @@ class _BackdropPainter extends CustomPainter {
     Offset origin = Offset.zero,
     BackdropPicture? picture,
     _PackLook? pack,
-    double pixelRatio = 1.0,
   }) {
     // A cross-fade, a moving picture's next frame, the pack's picture landing or moving.
     final extra = <Listenable?>[picture?.live?.frames, pack?.picture].nonNulls.toList();
     final signals = extra.isEmpty ? picture?.fade : Listenable.merge([picture?.fade, ...extra]);
-    return _BackdropPainter._(
-      top,
-      bottom,
-      glowPrimary,
-      glowSecondary,
-      area,
-      origin,
-      picture,
-      pack,
-      pixelRatio,
-      signals,
-    );
+    return _BackdropPainter._(top, bottom, glowPrimary, glowSecondary, area, origin, picture, pack, signals);
   }
 
   _BackdropPainter._(
@@ -1425,7 +1405,6 @@ class _BackdropPainter extends CustomPainter {
     this.origin,
     this.picture,
     this.pack,
-    this.pixelRatio,
     this.signals,
   ) : super(repaint: signals);
 
@@ -1446,20 +1425,12 @@ class _BackdropPainter extends CustomPainter {
   /// What the theme pack adds to the gradient.
   final _PackLook? pack;
 
-  /// Screen density used to downscale high-sigma live blurs to match baked density.
-  final double pixelRatio;
-
   /// What this repaints on, for a [_VeilPainter] to repaint with it.
   final Listenable? signals;
 
   @override
-  void paint(Canvas canvas, Size canvasSize) => paintRegion(canvas, canvasSize, null);
-
-  /// Paints the backdrop, optionally restricting live blur work to [band] (in canvas coords).
-  void paintRegion(Canvas canvas, Size canvasSize, Rect? band) {
+  void paint(Canvas canvas, Size canvasSize) {
     final size = area ?? canvasSize;
-    final visible = band?.shift(origin).intersect(Offset.zero & size);
-    if (visible != null && visible.isEmpty) return;
     if (area != null) {
       // Only the band: CustomPaint does not clip what is drawn outside it.
       canvas.save();
@@ -1468,21 +1439,19 @@ class _BackdropPainter extends CustomPainter {
     }
     final picture = this.picture;
     if (picture == null) {
-      _gradient(canvas, size, region: visible);
+      _gradient(canvas, size);
     } else {
       final t = picture.fade.value;
-      if (t < 1) _layer(canvas, size, picture.from, region: visible);
+      if (t < 1) _layer(canvas, size, picture.from);
       if (t > 0) {
         final fading = t < 1;
-        if (fading) {
-          canvas.saveLayer(visible ?? (Offset.zero & size), Paint()..color = Color.fromRGBO(0, 0, 0, t));
-        }
+        if (fading) canvas.saveLayer(Offset.zero & size, Paint()..color = Color.fromRGBO(0, 0, 0, t));
         final live = picture.live;
         final frame = live?.frames.value;
         if (frame == null) {
-          _layer(canvas, size, picture.image, region: visible);
+          _layer(canvas, size, picture.image);
         } else {
-          paintLive(canvas, size, live!, frame, region: visible, pixelRatio: pixelRatio);
+          paintLive(canvas, size, live!, frame);
         }
         if (fading) canvas.restore();
       }
@@ -1490,9 +1459,9 @@ class _BackdropPainter extends CustomPainter {
     if (area != null) canvas.restore();
   }
 
-  void _layer(Canvas canvas, Size size, ui.Image? image, {Rect? region}) {
+  void _layer(Canvas canvas, Size size, ui.Image? image) {
     if (image == null) {
-      _gradient(canvas, size, region: region);
+      _gradient(canvas, size);
       return;
     }
     // Baked to the screen's shape; covers whatever else this is asked to fill.
@@ -1504,24 +1473,14 @@ class _BackdropPainter extends CustomPainter {
   }
 
   /// One frame of a moving picture, as the bake would have drawn it: the page's gradient under
-  /// it, its window blurred, the tone over it. When [region] is given, crops blur input to
-  /// [region] inflated by `3 * sigma` so narrow veils never blur the full screen.
-  static void paintLive(
-    Canvas canvas,
-    Size size,
-    BackdropLive live,
-    ui.Image frame, {
-    Rect? region,
-    double pixelRatio = 1.0,
-  }) {
+  /// it, its window blurred, the tone over it.
+  static void paintLive(Canvas canvas, Size size, BackdropLive live, ui.Image frame) {
     final rect = Offset.zero & size;
-    final target = region == null ? rect : region.intersect(rect);
-    if (target.isEmpty) return;
     final veil = ui.Gradient.linear(rect.topLeft, rect.bottomLeft, [live.veilTop, live.veilBottom]);
     canvas
       ..save()
-      ..clipRect(target)
-      ..drawRect(target, Paint()..shader = veil);
+      ..clipRect(rect)
+      ..drawRect(rect, Paint()..shader = veil);
     final w = frame.width.toDouble();
     final h = frame.height.toDouble();
     // The screen's shape, like the bake; covers whatever else this is asked to fill.
@@ -1532,19 +1491,10 @@ class _BackdropPainter extends CustomPainter {
       live.window.bottom * h,
     );
     final window = _cover(shown.size, size, 0).shift(shown.topLeft);
-    _fill(
-      canvas,
-      frame,
-      window,
-      size,
-      live.sigma,
-      Paint()..filterQuality = FilterQuality.medium,
-      region: region == null ? null : target,
-      pixelRatio: pixelRatio,
-    );
+    _fill(canvas, frame, window, size, live.sigma, Paint()..filterQuality = FilterQuality.medium);
     if (live.tone > 0) {
       canvas.drawRect(
-        target,
+        rect,
         Paint()
           ..shader = veil
           ..color = Color.fromRGBO(0, 0, 0, live.tone),
@@ -1563,41 +1513,24 @@ class _BackdropPainter extends CustomPainter {
     return Rect.fromLTWH((picture.width - w) / 2, (picture.height - h) / 2 * (1 + alignY), w, h);
   }
 
-  /// [window] of [image] over [size] (or cropped to [region]) with [paint], blurred to [sigma] (dp).
-  static void _fill(
-    Canvas canvas,
-    ui.Image image,
-    Rect window,
-    Size size,
-    double sigma,
-    Paint paint, {
-    Rect? region,
-    double pixelRatio = 1.0,
-  }) {
+  /// [window] of [image] over the whole of [size] with [paint], blurred to [sigma] (dp). The
+  /// caller clips to the page.
+  static void _fill(Canvas canvas, ui.Image image, Rect window, Size size, double sigma, Paint paint) {
     final scale = size.width / window.width;
     final bounds = Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble());
-    final target = region == null
-        ? window
-        : Rect.fromLTRB(
-            window.left + region.left / scale,
-            window.top + region.top / scale,
-            window.left + region.right / scale,
-            window.top + region.bottom / scale,
-          );
-    // Past the target edges the blur takes the picture itself, where there is more of it.
-    final src = sigma > 0 ? target.inflate(3 * sigma / scale).intersect(bounds) : target.intersect(bounds);
-    if (src.isEmpty) return;
+    // Past the page's edges the blur takes the picture itself, where there is more of it.
+    final src = sigma > 0 ? window.inflate(3 * sigma / scale).intersect(bounds) : window;
     final dst = Rect.fromLTRB(
       (src.left - window.left) * scale,
       (src.top - window.top) * scale,
       (src.right - window.left) * scale,
       (src.bottom - window.top) * scale,
     );
-    if (sigma > 0) paint.imageFilter = WallpaperBake.blurFilter(sigma, pixelRatio);
+    if (sigma > 0) paint.imageFilter = ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma);
     canvas.drawImageRect(image, src, dst, paint);
   }
 
-  void _gradient(Canvas canvas, Size size, {Rect? region}) {
+  void _gradient(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
     final pack = this.pack;
     final gradient = switch (pack?.gradient ?? ThemeBackdropGradient.vertical) {
@@ -1656,8 +1589,6 @@ class _BackdropPainter extends CustomPainter {
           align: pack.imageAlign,
           repeat: pack.imageRepeat,
           opacity: opacity,
-          region: region,
-          pixelRatio: pixelRatio,
         );
       }
     }
@@ -1686,17 +1617,13 @@ class _BackdropPainter extends CustomPainter {
     required ThemeBackdropAlign align,
     required bool repeat,
     double opacity = 1,
-    Rect? region,
-    double pixelRatio = 1.0,
   }) {
     final paint = Paint()
       ..color = Color.fromRGBO(0, 0, 0, opacity)
       ..filterQuality = FilterQuality.medium;
-    final target = region == null ? page : region.intersect(page);
-    if (target.isEmpty) return;
     canvas
       ..save()
-      ..clipRect(target);
+      ..clipRect(page);
     if (repeat) {
       // In dp, so a tile is as large in the hand on every screen.
       final tiles = ImageShader(
@@ -1707,23 +1634,14 @@ class _BackdropPainter extends CustomPainter {
         filterQuality: FilterQuality.medium,
       );
       paint.shader = tiles;
-      if (sigma > 0) paint.imageFilter = WallpaperBake.blurFilter(sigma, pixelRatio);
-      // Wider than the target, so the blur's own edge falls outside it.
-      canvas.drawRect(target.inflate(3 * sigma), paint);
+      if (sigma > 0) paint.imageFilter = ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma);
+      // Wider than the page, so the blur's own edge falls outside it.
+      canvas.drawRect(page.inflate(3 * sigma), paint);
       // What was drawn keeps what it needs of it.
       tiles.dispose();
     } else {
       final window = _cover(Size(image.width.toDouble(), image.height.toDouble()), page.size, _alignY(align));
-      _fill(
-        canvas,
-        image,
-        window,
-        page.size,
-        sigma,
-        paint,
-        region: region == null ? null : target,
-        pixelRatio: pixelRatio,
-      );
+      _fill(canvas, image, window, page.size, sigma, paint);
     }
     canvas.restore();
   }
@@ -1765,6 +1683,5 @@ class _BackdropPainter extends CustomPainter {
       old.area != area ||
       old.origin != origin ||
       old.picture != picture ||
-      old.pack != pack ||
-      old.pixelRatio != pixelRatio;
+      old.pack != pack;
 }

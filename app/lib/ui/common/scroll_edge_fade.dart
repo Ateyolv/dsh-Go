@@ -23,6 +23,7 @@ class ScrollEdgeFade extends StatefulWidget {
 class _ScrollEdgeFadeState extends State<ScrollEdgeFade> {
   double _top = 0;
   double _bottom = 0;
+  bool _flatRendering = false;
 
   static double _edge(double extent) => extent < 1 ? 0 : math.min(extent / ScrollEdgeFade.extent, 1);
 
@@ -31,28 +32,30 @@ class _ScrollEdgeFadeState extends State<ScrollEdgeFade> {
     final top = _edge(metrics.extentBefore);
     final bottom = _edge(metrics.extentAfter);
     if (top != _top || bottom != _bottom) {
-      setState(() {
-        _top = top;
-        _bottom = bottom;
-      });
+      _top = top;
+      _bottom = bottom;
+      if (!_flatRendering) setState(() {});
     }
     return false;
   }
 
   @override
-  Widget build(BuildContext context) => NotificationListener<ScrollMetricsNotification>(
+  Widget build(BuildContext context) {
+    _flatRendering = AppMotion.flatRendering(context);
+    return NotificationListener<ScrollMetricsNotification>(
     onNotification: (n) => _onScroll(n.metrics, n.depth),
     child: NotificationListener<ScrollNotification>(
       onNotification: (n) => _onScroll(n.metrics, n.depth),
       // Always in the tree: the child keeps its state as the edges change,
       // and draws without a mask layer while nothing overflows.
       child: EdgeFadeMask(
-        start: _top,
-        end: _bottom,
+        start: _flatRendering ? 0 : _top,
+        end: _flatRendering ? 0 : _bottom,
         axis: Axis.vertical,
         extent: ScrollEdgeFade.extent,
         child: widget.child,
       ),
     ),
-  );
+    );
+  }
 }

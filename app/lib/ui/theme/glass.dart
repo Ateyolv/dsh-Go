@@ -150,9 +150,10 @@ class GlassSurface extends StatelessWidget {
         ? Color.lerp(s.fallbackFill, s.fill, settled ?? 1)!
         : (reduce || s.blurs ? s.fallbackFill : s.fill);
     final textDirection = Directionality.maybeOf(context);
+    final flatRendering = AppMotion.flatRendering(context);
     return (
       shape: _shapeFor(themeStyle, textDirection),
-      style: s,
+      style: flatRendering ? s.copyWith(rim: Colors.transparent, shadows: const []) : s,
       direction: textDirection,
       fill: fill,
       filter: useBlur ? _filterFor(s.blurs ? s.blurSigma : 14, s.saturation) : null,

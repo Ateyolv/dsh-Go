@@ -160,8 +160,7 @@ class SettingsScreen extends ConsumerWidget {
         ? (desktop ? l10n.desktopThisComputer : l10n.commonThisPhone)
         : ref.watch(hostNameProvider(host)) ?? l10n.commonRemoteHost;
     // 帮助与关于.
-    final update = ref.watch(appUpdateProvider);
-    final newVersion = update.hasUpdate && !update.isSkipped;
+    final (newVersion, versionName) = ref.watch(appUpdateProvider.select((s) => (s.hasUpdate && !s.isSkipped, s.current.name)));
 
     final page = AppPage.list(
       title: l10n.commonSettings,
@@ -288,7 +287,7 @@ class SettingsScreen extends ConsumerWidget {
               icon: AppIcons.foldTurns,
               tint: SettingsHues.appearance,
               spot: Spots.foldTurns,
-              value: settings.foldCompletedTurns,
+              value: foldCompletedTurns,
               onChanged: (v) => unawaited(notifier.setFoldCompletedTurns(v)),
             ),
             if (slim.shows(SlimFeature.pets)) const PetEntryTile(tint: SettingsHues.appearance),
@@ -433,8 +432,8 @@ class SettingsScreen extends ConsumerWidget {
               value: newVersion
                   ? UpdateBadge(l10n.hubAboutNewVersion)
                   : ref.watch(easterEggProvider.select((s) => s.isStargazer))
-                  ? StargazerHubPill(version: update.current.name)
-                  : Text(update.current.name, style: AppType.tabular(Theme.of(context).textTheme.bodyMedium!)),
+                  ? StargazerHubPill(version: versionName)
+                  : Text(versionName, style: AppType.tabular(Theme.of(context).textTheme.bodyMedium!)),
               onTap: () => _push(context, const AboutPage()),
             ),
           ],

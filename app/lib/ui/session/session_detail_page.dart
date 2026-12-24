@@ -32,6 +32,7 @@ import '../chat/widgets/activity_strip.dart' show TodoProgress;
 import '../chat/widgets/change_card.dart' show DiffCounts;
 import '../chat/widgets/live_clock.dart';
 import '../common/app_sheet.dart' show SheetIconButton, kSheetGutter;
+import '../common/decorative_shader_mask.dart';
 import '../common/empty_view.dart';
 import '../common/expand_reveal.dart';
 import '../common/feature_tile.dart';
@@ -153,8 +154,6 @@ class _SessionDetailPageState extends ConsumerState<SessionDetailPage> with Tick
   bool _jobs = false;
   late List<SessionTab> _tabs;
   late TabController _controller;
-  // The tab last felt, so a swipe and a tap each tick once as the tab changes.
-  int _feltTab = 0;
   final _scroll = ScrollController();
   final _offset = ValueNotifier(0.0);
   final _heroKey = GlobalKey();
@@ -189,7 +188,6 @@ class _SessionDetailPageState extends ConsumerState<SessionDetailPage> with Tick
       vsync: this,
       initialIndex: _tabs.contains(initial) ? _tabs.indexOf(initial) : 0,
     )..addListener(_onTab);
-    _feltTab = _controller.index;
     _scroll.addListener(() => _offset.value = _scroll.hasClients ? _scroll.offset : 0);
   }
 
@@ -197,10 +195,6 @@ class _SessionDetailPageState extends ConsumerState<SessionDetailPage> with Tick
   // opened again, comes back on the same one.
   void _onTab() {
     if (!mounted) return;
-    if (_controller.index != _feltTab) {
-      _feltTab = _controller.index;
-      Feel.tick();
-    }
     ref.read(sessionDetailTabProvider.notifier).select(_tabs[_controller.index]);
   }
 
@@ -228,7 +222,6 @@ class _SessionDetailPageState extends ConsumerState<SessionDetailPage> with Tick
       vsync: this,
       initialIndex: next.contains(shown) ? next.indexOf(shown) : 0,
     )..addListener(_onTab);
-    _feltTab = _controller.index;
     WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
   }
 
@@ -292,10 +285,37 @@ class _SessionDetailPageState extends ConsumerState<SessionDetailPage> with Tick
     ),
   );
 
-  /// The panel's bar, with the terminal.
-  Widget _panelBar(BuildContext context, double height) => DetailPanelBar(
+  /// The panel's bar, on the chat header's line: the panel's name where the
+  /// hero's text starts, the terminal, and the key that folds the panel —
+  /// on the window's corner, where the header's key brings it back.
+  Widget _panelBar(BuildContext context, double height) => SizedBox(
+    key: const ValueKey('panel-bar'),
     height: height,
-    actions: [GlassIconButton(icon: AppIcons.terminal, tooltip: context.l10n.hubTerminal, onPressed: _openTerminal)],
+    child: BackdropGroup(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: Row(
+          children: [
+            const SizedBox(width: 12),
+            Expanded(
+              child: Semantics(
+                header: true,
+                child: Text(
+                  context.l10n.hubSessionDetails,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            GlassIconButton(icon: AppIcons.terminal, tooltip: context.l10n.hubTerminal, onPressed: _openTerminal),
+            const SizedBox(width: 8),
+            const DetailPanelCollapseKey(),
+          ],
+        ),
+      ),
+    ),
   );
 
   @override
@@ -480,48 +500,6 @@ class _SessionDetailPageState extends ConsumerState<SessionDetailPage> with Tick
   }
 }
 
-/// 对话详情's bar beside the chat, on the chat header's line: the panel's name
-/// where the hero's text starts, [actions], and the key that folds the panel —
-/// on the window's corner, where the header's key brings it back.
-class DetailPanelBar extends StatelessWidget {
-  const DetailPanelBar({super.key, required this.height, this.actions = const []});
-
-  final double height;
-
-  /// Keys before the fold key.
-  final List<Widget> actions;
-
-  @override
-  Widget build(BuildContext context) => SizedBox(
-    key: const ValueKey('panel-bar'),
-    height: height,
-    child: BackdropGroup(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        child: Row(
-          children: [
-            const SizedBox(width: 12),
-            Expanded(
-              child: Semantics(
-                header: true,
-                child: Text(
-                  context.l10n.hubSessionDetails,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-              ),
-            ),
-            for (final action in actions) ...[const SizedBox(width: 8), action],
-            const SizedBox(width: 8),
-            const DetailPanelCollapseKey(),
-          ],
-        ),
-      ),
-    ),
-  );
-}
-
 /// A fixed-height pinned header.
 class _PinnedBox extends SliverPersistentHeaderDelegate {
   _PinnedBox({required this.extent, required this.child});
@@ -560,15 +538,13 @@ class _SolidTop extends StatelessWidget {
 }
 
 /// Content fades out over its top 12dp instead of being cut by the tabs.
-/// Kept permanently mounted around [TabBarView] so child glass cards keep
-/// consistent backdrop isolation at scroll offset 0 and during scrolling.
 class _FadeTop extends StatelessWidget {
   const _FadeTop({required this.child});
 
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => ShaderMask(
+  Widget build(BuildContext context) => DecorativeShaderMask(
     blendMode: BlendMode.dstIn,
     shaderCallback: (rect) => LinearGradient(
       begin: Alignment.topCenter,
@@ -675,6 +651,7 @@ class GlassSegments extends StatelessWidget {
   final List<String> labels;
 
   void _select(int i) {
+    if (controller.index != i) Feel.tick();
     controller.animateTo(i);
   }
 
@@ -1145,12 +1122,19 @@ class _ChangesTabState extends ConsumerState<ChangesTab> {
     if (identical(_inputs, inputs) || _inputs == inputs) return;
     _inputs = inputs;
     _files = sessionChangesOf(tools);
-    _lastTurn = changesLastTurn(_files, turns);
+    final turnOf = <String, int>{
+      for (final trace in turns)
+        for (final span in trace.spans)
+          if (span.callId != null) span.callId!: trace.turn,
+    };
+    _lastTurn = {for (final file in _files) file.shownPath: ?turnOf[file.lastCallId]};
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final dsh = DshColors.of(context);
     final tools = watchToolItems(ref, widget.sessionId);
     final turns = ref.watch(chatProvider(widget.sessionId).select((s) => s.turns));
     _derive(tools, turns);
@@ -1158,54 +1142,10 @@ class _ChangesTabState extends ConsumerState<ChangesTab> {
     if (files.isEmpty) {
       return _Empty(l10n.hubSessionNoChanges, icon: AppIcons.diff, message: l10n.hubSessionShellChangesHint);
     }
-    return ChangesList(
-      files: files,
-      lastTurn: _lastTurn,
-      padding: _listPadding(context),
-      sessionId: widget.sessionId,
-      backend: 'dsh',
-    );
-  }
-}
-
-/// The round that last changed each of [files] (by its shown path), from [turns].
-Map<String, int> changesLastTurn(List<FileChange> files, List<TurnTrace> turns) {
-  final turnOf = <String, int>{
-    for (final trace in turns)
-      for (final span in trace.spans)
-        if (span.callId != null) span.callId!: trace.turn,
-  };
-  return {for (final file in files) file.shownPath: ?turnOf[file.lastCallId]};
-}
-
-/// [files] (not empty) as 改动 lists them: how many and how much, then a row per
-/// file opening its merged diff, tagged with the round that last changed it
-/// ([lastTurn]), and where the figures come from.
-class ChangesList extends StatelessWidget {
-  const ChangesList({
-    super.key,
-    required this.files,
-    required this.lastTurn,
-    required this.padding,
-    this.sessionId,
-    this.backend = 'dsh',
-  });
-
-  final List<FileChange> files;
-  final Map<String, int> lastTurn;
-  final EdgeInsetsGeometry padding;
-  final String? sessionId;
-  final String backend;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final theme = Theme.of(context);
-    final dsh = DshColors.of(context);
     final added = files.fold(0, (sum, f) => sum + f.added);
     final removed = files.fold(0, (sum, f) => sum + f.removed);
     return ListView(
-      padding: padding,
+      padding: _listPadding(context),
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
@@ -1231,20 +1171,14 @@ class ChangesList extends StatelessWidget {
                   title: file.fileName,
                   subtitle: [
                     if (file.directory.isNotEmpty) file.directory,
-                    if (lastTurn[file.shownPath] case final turn?) l10n.hubSessionTurn(turn),
+                    if (_lastTurn[file.shownPath] case final turn?) l10n.hubSessionTurn(turn),
                     if (file.edits > 1) l10n.hubSessionEditCount(file.edits),
                   ].join(' · '),
                   trailing: DiffCounts(added: file.added, removed: file.removed),
                   chevron: true,
-                  onTap: () => Navigator.of(context).push(
-                    ChangeDiffPage.route(
-                      files,
-                      initialIndex: i,
-                      title: l10n.hubSessionChanges,
-                      sessionId: sessionId,
-                      backend: backend,
-                    ),
-                  ),
+                  onTap: () =>
+                      Navigator.of(context)
+                          .push(ChangeDiffPage.route(files, initialIndex: i, title: l10n.hubSessionChanges)),
                 ),
               ),
           ],
@@ -1259,31 +1193,23 @@ class ChangesList extends StatelessWidget {
 // 进度 (progress)
 
 /// How far [goal] is: its glyph, colour and word, and the rounds it has run.
-IconData goalIcon(SessionGoal goal) => goalPhaseIcon(goal.phase);
-
-Color goalColor(BuildContext context, SessionGoal goal) => goalPhaseColor(context, goal.phase);
-
-String goalState(SessionGoal goal) => goalPhaseState(goal.phase, blockedReason: goal.blockedReason);
-
-/// A goal's glyph, colour and word by its phase (`active` / `paused` / `blocked` /
-/// `complete`), for any agent's goal.
-IconData goalPhaseIcon(String phase) => switch (phase) {
+IconData goalIcon(SessionGoal goal) => switch (goal.phase) {
   'complete' => AppIcons.success,
   'blocked' => AppIcons.error,
   'paused' => AppIcons.paused,
   _ => AppIcons.goal,
 };
 
-Color goalPhaseColor(BuildContext context, String phase) => switch (phase) {
+Color goalColor(BuildContext context, SessionGoal goal) => switch (goal.phase) {
   'complete' => DshColors.of(context).success,
   'blocked' => DshColors.of(context).warning,
   'paused' => Theme.of(context).colorScheme.onSurfaceVariant,
   _ => Theme.of(context).colorScheme.primary,
 };
 
-String goalPhaseState(String phase, {String? blockedReason}) => switch (phase) {
+String goalState(SessionGoal goal) => switch (goal.phase) {
   'complete' => appL10n.commonCompleted,
-  'blocked' => switch (blockedReason) {
+  'blocked' => switch (goal.blockedReason) {
     final reason? => appL10n.hubSessionBlockedReason(reason),
     null => appL10n.hubSessionBlocked,
   },
@@ -1306,7 +1232,9 @@ class ProgressTab extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final dsh = DshColors.of(context);
     final panels = ref.watch(sessionPanelsProvider(sessionId));
     final logged = ref.watch(chatProvider(sessionId).select((s) => s.todos));
     final todos = panels.todos ?? logged ?? const <TodoItem>[];
@@ -1314,13 +1242,22 @@ class ProgressTab extends ConsumerWidget {
     if (goal == null && todos.isEmpty && !panels.planActive) {
       return _Empty(l10n.hubSessionNoGoal, icon: AppIcons.todo, message: l10n.hubSessionGoalHint);
     }
+    final done = todos.where((t) => t.status == 'completed').length;
     final sections = <Widget>[
       if (goal != null)
-        GoalCard(
-          objective: goal.objective,
-          phase: goal.phase,
-          blockedReason: goal.blockedReason,
-          meta: goalRounds(goal),
+        ListPageCard(
+          title: l10n.hubSessionGoal,
+          children: [
+            _TextBlock(
+              child: Text(goal.objective, style: theme.textTheme.bodyLarge?.copyWith(fontSize: 15, height: 1.6)),
+            ),
+            ListPageRow(
+              icon: goalIcon(goal),
+              iconColor: goalColor(context, goal),
+              title: goalState(goal),
+              meta: goalRounds(goal),
+            ),
+          ],
         ),
       if (panels.planActive || panels.planPending)
         ListPageCard(
@@ -1333,7 +1270,23 @@ class ProgressTab extends ConsumerWidget {
             ),
           ],
         ),
-      if (todos.isNotEmpty) TodoListSection(todos: todos),
+      if (todos.isNotEmpty)
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+              child: Row(
+                children: [
+                  Text(l10n.hubSessionTodos, style: theme.textTheme.labelLarge?.copyWith(color: dsh.textTertiary)),
+                  const Spacer(),
+                  TodoProgress(done: done, total: todos.length, barWidth: 64, showLabel: false),
+                ],
+              ),
+            ),
+            ListPageCard(children: [for (final todo in todos) _TodoRow(todo: todo)]),
+          ],
+        ),
     ];
     return ListView(
       padding: _listPadding(context),
@@ -1342,65 +1295,6 @@ class ProgressTab extends ConsumerWidget {
           if (i > 0) const SizedBox(height: 24),
           FadeSlideIn(index: i, child: section),
         ],
-      ],
-    );
-  }
-}
-
-/// 目标: what it is after, then how far it is ([phase], see [goalPhaseState]) and
-/// [meta] beside it (the rounds it has run, the budget spent).
-class GoalCard extends StatelessWidget {
-  const GoalCard({super.key, required this.objective, required this.phase, this.blockedReason, this.meta});
-
-  final String objective;
-  final String phase;
-  final String? blockedReason;
-  final String? meta;
-
-  @override
-  Widget build(BuildContext context) => ListPageCard(
-    title: context.l10n.hubSessionGoal,
-    children: [
-      _TextBlock(
-        child: Text(objective, style: Theme.of(context).textTheme.bodyLarge?.copyWith(fontSize: 15, height: 1.6)),
-      ),
-      ListPageRow(
-        icon: goalPhaseIcon(phase),
-        iconColor: goalPhaseColor(context, phase),
-        title: goalPhaseState(phase, blockedReason: blockedReason),
-        meta: meta,
-      ),
-    ],
-  );
-}
-
-/// 待办 with how many are done, then every item ([todos] is not empty).
-class TodoListSection extends StatelessWidget {
-  const TodoListSection({super.key, required this.todos});
-
-  final List<TodoItem> todos;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final done = todos.where((t) => t.status == 'completed').length;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
-          child: Row(
-            children: [
-              Text(
-                context.l10n.hubSessionTodos,
-                style: theme.textTheme.labelLarge?.copyWith(color: DshColors.of(context).textTertiary),
-              ),
-              const Spacer(),
-              TodoProgress(done: done, total: todos.length, barWidth: 64, showLabel: false),
-            ],
-          ),
-        ),
-        ListPageCard(children: [for (final todo in todos) _TodoRow(todo: todo)]),
       ],
     );
   }

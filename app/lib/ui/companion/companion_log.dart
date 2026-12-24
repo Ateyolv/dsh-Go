@@ -20,7 +20,8 @@ import '../../feel/feel.dart';
 import '../../l10n/l10n.dart';
 import '../chat/widgets/tool_images.dart' show ToolImages;
 import '../common/edge_fade.dart';
-import '../common/expand_reveal.dart';
+import '../common/decorative_shader_mask.dart';
+import '../common/expand_reveal.dart;
 import '../common/pressable.dart';
 import '../common/sliding_number.dart';
 import '../hive/room_page.dart';
@@ -1005,7 +1006,7 @@ class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMix
               ),
               Expanded(
                 // The veil is translucent: the lines fade themselves, so the page behind stays clean.
-                child: ShaderMask(
+                child: DecorativeShaderMask(
                   blendMode: BlendMode.dstIn,
                   shaderCallback: (rect) => const LinearGradient(
                     begin: Alignment.topCenter,
