@@ -72,6 +72,22 @@ DrawerHost _host(String name) {
   host.seedSession('s1', '$name first', now);
   host.seedSession('s2', '$name second', now.subtract(const Duration(seconds: 1)));
   host.seedSession('running', '$name running', now.subtract(const Duration(seconds: 2)), running: true);
+  host.sessions.firstWhere((row) => row['sessionId'] == 's1')['projections'] = {
+    'kind': 'sequenced',
+    'asOfSeq': 1,
+    'values': {
+      'title': '$name first',
+      'goal': {
+        'goal': {
+          'id': 'goal-1',
+          'revision': 1,
+          'objective': 'finish active task',
+          'phase': 'active',
+          'maxGoalRounds': 10,
+        },
+      },
+    },
+  };
   host.seedWorkspace('/root/$name', sessionIds: ['s1', 's2', 'running']);
   return host;
 }
@@ -159,6 +175,18 @@ void main() {
     expect(fixture.backend.calls, isEmpty);
     expect(fixture.host.argsOf('workspace/archiveSession'), isEmpty);
     expect(_tile('A first'), findsOneWidget);
+  });
+
+  testWidgets('active goal is warned about and deletion remains available', (tester) async {
+    final fixture = await _start(tester);
+    await _singleConfirmation(tester);
+    expect(find.textContaining('此对话有活动目标，删除时也会一并删除。'), findsOneWidget);
+    expect(tester.widget<FilledButton>(_confirm).onPressed, isNotNull);
+    await tester.tap(_confirm);
+    await _settle(tester);
+    expect(fixture.backend.calls.map((call) => call.id), ['s1']);
+    expect(_tile('A first'), findsNothing);
+    expect(find.text('已永久删除 1 个对话'), findsOneWidget);
   });
 
   testWidgets('confirmed single deletion removes only acknowledged row, never archives', (tester) async {

@@ -1,7 +1,7 @@
 // Permanent deletion is separate from archive and never has an undo window.
 import 'dart:async';
 
-import 'package:dsh_client/dsh_client.dart' show SessionSummary;
+import 'package:dsh_client/dsh_client.dart' show GoalPhase, GoalProjection, SessionSummary;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -13,6 +13,9 @@ import '../../../state/sessions_state.dart';
 import '../../common/app_dialog.dart';
 import '../../theme/app_icons.dart';
 import '../sessions_drawer.dart' show sessionTitle;
+
+bool _hasActiveGoal(SessionSummary session) =>
+    GoalProjection.fromJson(session.projections.values['goal'])?.goal.phase == GoalPhase.active;
 
 /// A disabled destructive control always explains why it cannot be used.
 ///
@@ -134,16 +137,18 @@ Future<void> deleteSessionsFlow(
         final available = ref.watch(sessionDeletionAvailableProvider);
         final busy = ref.watch(sessionDeletionBusyProvider);
         final scope = ref.watch(drawerScopeProvider);
+        final sessions = archived
+            ? ref.read(sessionsProvider.notifier).archivedSessions
+            : scope?.sessions ?? const <SessionSummary>[];
         final reason = sessionDeletionDisabledReason(
           context,
           available: available,
           busy: busy,
-          sessions: archived
-              ? ref.read(sessionsProvider.notifier).archivedSessions
-              : scope?.sessions ?? const <SessionSummary>[],
+          sessions: sessions,
           ids: ids,
         );
         final current = owner.isCurrent(ref);
+        final activeGoalSelected = sessions.any((session) => ids.contains(session.sessionId) && _hasActiveGoal(session));
         return AlertDialog(
           key: const ValueKey('session-delete-confirmation'),
           title: Text(
@@ -154,7 +159,11 @@ Future<void> deleteSessionsFlow(
           content: SingleChildScrollView(
             child: Text(
               current
-                  ? [context.l10n.shellDeleteWarning, ?reason].join('\n\n')
+                  ? [
+                      context.l10n.shellDeleteWarning,
+                      if (activeGoalSelected) context.l10n.shellDeleteActiveGoalWarning,
+                      ?reason,
+                    ].join('\n\n')
                   : context.l10n.shellDeleteOwnerChanged,
             ),
           ),

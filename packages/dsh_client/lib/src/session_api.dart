@@ -478,19 +478,30 @@ class DshClient {
     if (subagentRoute(sessionId) case final route?) {
       return promptSubagent(route, text, images: images, requestId: id, mode: mode, timeZone: timeZone);
     }
-    await rpc.call('session/prompt', {
-      'request': {
-        'requestId': id,
-        'sessionId': sessionId,
-        'mode': mode.wire,
-        'content': [
-          if (text.isNotEmpty) {'type': 'text', 'text': text},
-          for (final image in images) image.toJson(),
-          for (final receipt in fileReceiptIds) {'type': 'file', 'receiptId': receipt},
-        ],
-        'clientTimeZone': ?timeZone,
-      },
-    });
+    try {
+      await rpc.call('session/prompt', {
+        'request': {
+          'requestId': id,
+          'sessionId': sessionId,
+          'mode': mode.wire,
+          'content': [
+            if (text.isNotEmpty) {'type': 'text', 'text': text},
+            for (final image in images) image.toJson(),
+            for (final receipt in fileReceiptIds) {'type': 'file', 'receiptId': receipt},
+          ],
+          'clientTimeZone': ?timeZone,
+        },
+      });
+    } on DshRemoteException catch (error) {
+      // A restored child can be selected before its parent address is cached.
+      // The Host rejects the plain address before accepting the message.
+      if (error.code != 'session/agent-busy' ||
+          error.details['reason'] != 'use subagent delivery for this child session') {
+        rethrow;
+      }
+      if (!await adoptSubagentRoute(sessionId, error) && subagentRoute(sessionId) == null) rethrow;
+      return promptSubagent(subagentRoute(sessionId)!, text, images: images, requestId: id, mode: mode, timeZone: timeZone);
+    }
     return id;
   }
 
