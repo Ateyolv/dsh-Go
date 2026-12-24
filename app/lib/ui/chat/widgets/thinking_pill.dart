@@ -15,7 +15,7 @@ import '../../../l10n/l10n.dart';
 import '../../../state/cot_translation_state.dart';
 import '../../../state/sessions_state.dart';
 import '../../common/edge_fade.dart';
-import '../../common/decorative_shader_mask.dart;
+import '../../common/decorative_shader_mask.dart';
 import '../../common/expand_reveal.dart';
 import '../../common/pressable.dart';
 import '../../common/smooth_size.dart';
@@ -85,7 +85,8 @@ class ThinkingPill extends StatefulWidget {
 }
 
 /// 收起时的一行预览(官方 ReasoningRow 的规则):全文第一行,去掉 `**`。
-String thinkingPreview(String text) => _firstLine(text).replaceAll('**', '').trim();
+String thinkingPreview(String text) =>
+    _firstLine(text).replaceAll('**', '').trim();
 
 String _firstLine(String text) {
   final trimmed = text.trimLeft();
@@ -137,7 +138,9 @@ class _ThinkingPillState extends State<ThinkingPill> {
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
     // 深色底上品牌蓝提一档亮度,图形才不发闷。
-    final brand = dark ? Color.lerp(_brandBlue, Colors.white, 0.3)! : _brandBlue;
+    final brand = dark
+        ? Color.lerp(_brandBlue, Colors.white, 0.3)!
+        : _brandBlue;
     final active = widget.active;
     final detail = StreamRow.detail(context);
 
@@ -154,14 +157,22 @@ class _ThinkingPillState extends State<ThinkingPill> {
               // 思考中是一颗慢慢变形的点阵小光球(Libraries.dev 思考光球),想完换回静止的图形
               // (和标签一样直接换,不叠着淡入淡出)。
               child: active
-                  ? ThinkingOrb(state: OrbState.breathing, size: OrbSize.px20, displaySize: 18, ink: OrbInk.tint(brand))
+                  ? ThinkingOrb(
+                      state: OrbState.breathing,
+                      size: OrbSize.px20,
+                      displaySize: 18,
+                      ink: OrbInk.tint(brand),
+                    )
                   : ThinkGlyph(size: 15, color: brand),
             ),
           ),
         ),
         const SizedBox(width: StreamRow.gap),
         // 标签直接换字,不做淡入淡出:两个词叠在同一个位置上闪一下更乱。
-        ThinkingLabel(active ? l10n.chatThinkingActive : l10n.chatThinking, active: active),
+        ThinkingLabel(
+          active ? l10n.chatThinkingActive : l10n.chatThinking,
+          active: active,
+        ),
         ?widget.meta,
         if (preview.isNotEmpty) ...[
           const StreamDot(),
@@ -172,7 +183,13 @@ class _ThinkingPillState extends State<ThinkingPill> {
                 colors: const [Colors.black, Colors.transparent],
                 stops: [((rect.width - 40) / rect.width).clamp(0.0, 1.0), 1],
               ).createShader(rect),
-              child: Text(preview, maxLines: 1, softWrap: false, overflow: TextOverflow.clip, style: detail),
+              child: Text(
+                preview,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.clip,
+                style: detail,
+              ),
             ),
           ),
         ] else
@@ -185,10 +202,13 @@ class _ThinkingPillState extends State<ThinkingPill> {
     return Semantics(
       button: true,
       expanded: _expanded,
-      child: StreamRowFrame(onTap: () {
-        Feel.tick();
-        setState(() => _expanded = !_expanded);
-      }, child: header),
+      child: StreamRowFrame(
+        onTap: () {
+          Feel.tick();
+          setState(() => _expanded = !_expanded);
+        },
+        child: header,
+      ),
     );
   }
 
@@ -217,7 +237,12 @@ class _ThinkingPillState extends State<ThinkingPill> {
             )
           : _CollapsibleReasoningBody(
               onCollapse: collapse,
-              child: MarkdownBody(text: widget.reasoning.trim(), streaming: active, secondary: true, selectable: false),
+              child: MarkdownBody(
+                text: widget.reasoning.trim(),
+                streaming: active,
+                secondary: true,
+                selectable: false,
+              ),
             );
     }
 
@@ -227,10 +252,15 @@ class _ThinkingPillState extends State<ThinkingPill> {
       _body = SmoothSize(
         // 流式思考的块高按行瞬长。高度再做一次动画会和文字上滑、列表追底叠在
         // 一起 —— 文字越快，看起来越像在上下抖。展开全文、收起时才要动画。
-        duration: active && !_expanded ? Duration.zero : AppMotion.of(context, AppMotion.quick),
+        duration: active && !_expanded
+            ? Duration.zero
+            : AppMotion.of(context, AppMotion.quick),
         alignment: AlignmentDirectional.topCenter,
         child: StreamThread(
-          child: Padding(padding: const EdgeInsets.only(top: 4, bottom: 8), child: reasoningBody()),
+          child: Padding(
+            padding: const EdgeInsets.only(top: 4, bottom: 8),
+            child: reasoningBody(),
+          ),
         ),
       );
     }
@@ -241,7 +271,10 @@ class _ThinkingPillState extends State<ThinkingPill> {
       children: [
         _header,
         // 一个槽:思考中是实时窗口,点开换成全文,一轮结束收起。
-        ExpandReveal(open: open && !_windowHeld, child: _body ?? const SizedBox.shrink()),
+        ExpandReveal(
+          open: open && !_windowHeld,
+          child: _body ?? const SizedBox.shrink(),
+        ),
       ],
     );
   }
@@ -302,7 +335,10 @@ class ThinkingLabel extends StatelessWidget {
 /// 链接、代码复制按钮在更里层,仍然各自优先;长按选词、横向滑动交给选择区
 /// 和滚动自己判定。
 class _CollapsibleReasoningBody extends StatelessWidget {
-  const _CollapsibleReasoningBody({required this.onCollapse, required this.child});
+  const _CollapsibleReasoningBody({
+    required this.onCollapse,
+    required this.child,
+  });
 
   final VoidCallback onCollapse;
   final Widget child;
@@ -344,7 +380,8 @@ class ThinkingTicker extends StatelessWidget {
     if (AppMotion.fluid(context)) return _FluidTicker(text: text);
     final style = StreamRow.detail(context);
     final scaler = MediaQuery.textScalerOf(context);
-    final lineHeight = scaler.scale(style?.fontSize ?? 13) * (style?.height ?? 1.3);
+    final lineHeight =
+        scaler.scale(style?.fontSize ?? 13) * (style?.height ?? 1.3);
     final shown = thinkingTickerText(text);
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -403,7 +440,8 @@ class ThinkingTicker extends StatelessWidget {
 /// 只留最后一段:更早的字在窗口外,不必参与排版(思考再长也不会拖慢每帧)。
 String thinkingTickerText(String text) {
   var tail = text.trimRight();
-  if (tail.length > _tickerChars) tail = tail.substring(tail.length - _tickerChars);
+  if (tail.length > _tickerChars)
+    tail = tail.substring(tail.length - _tickerChars);
   return tail.replaceAll('**', '').replaceAll(_blankRun, '\n').trimLeft();
 }
 
@@ -418,7 +456,8 @@ const _tickerChars = 2000;
 String fluidTickerText(String text) {
   var tail = text.trimRight();
   if (tail.length > _tickerChars) {
-    var cut = ((tail.length - _tickerChars) ~/ _fluidCutStep + 1) * _fluidCutStep;
+    var cut =
+        ((tail.length - _tickerChars) ~/ _fluidCutStep + 1) * _fluidCutStep;
     cut = math.min(cut, tail.length);
     final breakAt = tail.indexOf('\n', cut);
     if (breakAt >= 0 && breakAt - cut < _fluidCutStep) cut = breakAt + 1;
@@ -446,7 +485,8 @@ class _FluidTicker extends StatefulWidget {
   State<_FluidTicker> createState() => _FluidTickerState();
 }
 
-class _FluidTickerState extends State<_FluidTicker> with SingleTickerProviderStateMixin {
+class _FluidTickerState extends State<_FluidTicker>
+    with SingleTickerProviderStateMixin {
   /// Text to show at most this often; the motion in between runs every frame.
   static const _publishEvery = 1 / 30;
   static const _minSettle = 0.09;
@@ -495,7 +535,9 @@ class _FluidTickerState extends State<_FluidTicker> with SingleTickerProviderSta
 
   @override
   void dispose() {
-    PaintingBinding.instance.systemFonts.removeListener(_painter.markNeedsLayout);
+    PaintingBinding.instance.systemFonts.removeListener(
+      _painter.markNeedsLayout,
+    );
     _painter.dispose();
     _ticker.dispose();
     _behind.dispose();
@@ -503,7 +545,8 @@ class _FluidTickerState extends State<_FluidTicker> with SingleTickerProviderSta
   }
 
   void _tick(Duration elapsed) {
-    final seconds = (elapsed - _last).inMicroseconds / Duration.microsecondsPerSecond;
+    final seconds =
+        (elapsed - _last).inMicroseconds / Duration.microsecondsPerSecond;
     _last = elapsed;
     _sinceLine += seconds;
     final wasCaughtUp = _pacer.caughtUp(widget.text.length);
@@ -523,11 +566,19 @@ class _FluidTickerState extends State<_FluidTicker> with SingleTickerProviderSta
         if (next != _shown) setState(() => _shown = next);
       }
     }
-    if (_pacer.caughtUp(widget.text.length) && _behind.value == 0) _ticker.stop();
+    if (_pacer.caughtUp(widget.text.length) && _behind.value == 0)
+      _ticker.stop();
   }
 
   /// Text height at [width], with what growing by a line means for the motion.
-  double _measure(TextStyle? style, TextScaler scaler, double width, double lineHeight, double window, String text) {
+  double _measure(
+    TextStyle? style,
+    TextScaler scaler,
+    double width,
+    double lineHeight,
+    double window,
+    String text,
+  ) {
     // Kept across builds: an arrival rebuilds before the shown text changes, and then
     // the painter hands back its last layout.
     _painter
@@ -540,10 +591,16 @@ class _FluidTickerState extends State<_FluidTicker> with SingleTickerProviderSta
     // space it has, and any distance saved up would jump when the window fills.
     final past = math.max(_height, window);
     // A wider line or larger type grows the text too, but that isn't a new line.
-    if (_width == width && _lineHeight == lineHeight && _height >= 0 && height > past) {
+    if (_width == width &&
+        _lineHeight == lineHeight &&
+        _height >= 0 &&
+        height > past) {
       final added = height - past;
       if (added < lineHeight * 3) {
-        _settle = (0.5 * _settle + 0.5 * _sinceLine * 0.5).clamp(_minSettle, _maxSettle);
+        _settle = (0.5 * _settle + 0.5 * _sinceLine * 0.5).clamp(
+          _minSettle,
+          _maxSettle,
+        );
         _sinceLine = 0;
       }
       // Set during build for the transform below it: nothing has painted yet. A big lump
@@ -560,16 +617,26 @@ class _FluidTickerState extends State<_FluidTicker> with SingleTickerProviderSta
   Widget build(BuildContext context) {
     final style = StreamRow.detail(context);
     final scaler = MediaQuery.textScalerOf(context);
-    final lineHeight = scaler.scale(style?.fontSize ?? 13) * (style?.height ?? 1.3);
+    final lineHeight =
+        scaler.scale(style?.fontSize ?? 13) * (style?.height ?? 1.3);
     final window = lineHeight * ThinkingTicker.rows;
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
-        final height = _measure(style, scaler, width, lineHeight, window, _shown);
+        final height = _measure(
+          style,
+          scaler,
+          width,
+          lineHeight,
+          window,
+          _shown,
+        );
         final overflows = height > window;
         final text = OverflowBox(
           // Short of a full window it starts at the top; past that, by the bottom edge.
-          alignment: overflows ? AlignmentDirectional.bottomStart : AlignmentDirectional.topStart,
+          alignment: overflows
+              ? AlignmentDirectional.bottomStart
+              : AlignmentDirectional.topStart,
           minHeight: 0,
           maxHeight: double.infinity,
           child: SizedBox(
@@ -583,7 +650,9 @@ class _FluidTickerState extends State<_FluidTicker> with SingleTickerProviderSta
           child: DecorativeShaderMask(
             blendMode: BlendMode.dstIn,
             shaderCallback: (rect) {
-              final soft = overflows ? (lineHeight * 0.7 / rect.height).clamp(0.0, 0.5) : 0.0;
+              final soft = overflows
+                  ? (lineHeight * 0.7 / rect.height).clamp(0.0, 0.5)
+                  : 0.0;
               return LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
@@ -596,8 +665,10 @@ class _FluidTickerState extends State<_FluidTicker> with SingleTickerProviderSta
                 valueListenable: _behind,
                 child: text,
                 // Under a full window the text is just growing downward: nothing to rise.
-                builder: (context, behind, child) =>
-                    Transform.translate(offset: Offset(0, overflows ? behind : 0), child: child),
+                builder: (context, behind, child) => Transform.translate(
+                  offset: Offset(0, overflows ? behind : 0),
+                  child: child,
+                ),
               ),
             ),
           ),
@@ -659,10 +730,12 @@ class _TranslatableReasoning extends ConsumerStatefulWidget {
   final VoidCallback onBodyTap;
 
   @override
-  ConsumerState<_TranslatableReasoning> createState() => _TranslatableReasoningState();
+  ConsumerState<_TranslatableReasoning> createState() =>
+      _TranslatableReasoningState();
 }
 
-class _TranslatableReasoningState extends ConsumerState<_TranslatableReasoning> {
+class _TranslatableReasoningState
+    extends ConsumerState<_TranslatableReasoning> {
   ReasoningTranslation? _listening;
 
   @override
@@ -706,7 +779,8 @@ class _TranslatableReasoningState extends ConsumerState<_TranslatableReasoning> 
     holder.language = reasoningUiLanguage;
     final controller = holder.controller ??= ReasoningTranslation(
       maxTextChars: limits.maxTextChars,
-      translate: (text) => translator(text, limits: limits, sessionId: sessionId),
+      translate: (text) =>
+          translator(text, limits: limits, sessionId: sessionId),
     );
     _listen(controller);
     setState(() => holder.showTranslation = true);
@@ -717,7 +791,8 @@ class _TranslatableReasoningState extends ConsumerState<_TranslatableReasoning> 
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final holder = widget.holder;
-    if (holder.controller != null && holder.language != reasoningUiLanguage) holder.reset();
+    if (holder.controller != null && holder.language != reasoningUiLanguage)
+      holder.reset();
     final controller = holder.controller;
     final availability = ref.watch(cotTranslationProvider);
     final limits = availability.value;
@@ -725,7 +800,10 @@ class _TranslatableReasoningState extends ConsumerState<_TranslatableReasoning> 
     final offered =
         limits != null &&
         translator != null &&
-        reasoningNeedsTranslation(widget.text, limits.targetFor(reasoningUiLanguage));
+        reasoningNeedsTranslation(
+          widget.text,
+          limits.targetFor(reasoningUiLanguage),
+        );
     final failed = controller?.failed ?? availability.hasError;
     final showing = holder.showTranslation && controller != null && !failed;
     final body = _CollapsibleReasoningBody(
@@ -744,21 +822,28 @@ class _TranslatableReasoningState extends ConsumerState<_TranslatableReasoning> 
       if (failed) ...[
         Text(
           l10n.chatTranslationUnavailable,
-          style: Theme.of(context).textTheme.labelMedium?.copyWith(color: DshColors.of(context).textTertiary),
+          style: Theme.of(context).textTheme.labelMedium
+              ?.copyWith(color: DshColors.of(context).textTertiary),
         ),
         const SizedBox(width: 8),
         _TranslateChip(
           icon: AppIcons.retry,
           label: l10n.commonRetry,
-          onTap: controller?.retry ?? () => ref.invalidate(cotTranslationProvider),
+          onTap:
+              controller?.retry ?? () => ref.invalidate(cotTranslationProvider),
         ),
       ] else if (controller == null)
-        _TranslateChip(icon: AppIcons.translate, label: l10n.chatTranslate, onTap: () => _start(limits!, translator!))
+        _TranslateChip(
+          icon: AppIcons.translate,
+          label: l10n.chatTranslate,
+          onTap: () => _start(limits!, translator!),
+        )
       else
         _TranslateChip(
           icon: AppIcons.translate,
           label: showing ? l10n.chatViewOriginal : l10n.chatViewTranslation,
-          onTap: () => setState(() => holder.showTranslation = !holder.showTranslation),
+          onTap: () =>
+              setState(() => holder.showTranslation = !holder.showTranslation),
         ),
       if (controller != null && controller.pending && !failed) ...[
         const SizedBox(width: 10),
@@ -766,7 +851,10 @@ class _TranslatableReasoningState extends ConsumerState<_TranslatableReasoning> 
           label: l10n.chatTranslating,
           child: SizedBox.square(
             dimension: 12,
-            child: CircularProgressIndicator(strokeWidth: 1.6, color: DshColors.of(context).textTertiary),
+            child: CircularProgressIndicator(
+              strokeWidth: 1.6,
+              color: DshColors.of(context).textTertiary,
+            ),
           ),
         ),
       ],
@@ -787,14 +875,19 @@ class _TranslatableReasoningState extends ConsumerState<_TranslatableReasoning> 
 
 /// 工具条上的小胶囊:左右等距 10,图标 14、字 12.5。
 class _TranslateChip extends StatelessWidget {
-  const _TranslateChip({required this.icon, required this.label, required this.onTap});
+  const _TranslateChip({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
 
   final IconData icon;
   final String label;
   final VoidCallback onTap;
 
   /// Held down: 翻译设置 (target language, translation service).
-  void _settings(BuildContext context) => unawaited(openSettingsPage(context, 'cot-translation'));
+  void _settings(BuildContext context) =>
+      unawaited(openSettingsPage(context, 'cot-translation'));
 
   static const height = 26.0;
   static const padding = 10.0;
@@ -812,7 +905,9 @@ class _TranslateChip extends StatelessWidget {
         constraints: const BoxConstraints(minHeight: height),
         padding: const EdgeInsets.symmetric(horizontal: padding),
         decoration: ShapeDecoration(
-          color: dark ? Colors.white.withValues(alpha: 0.08) : theme.colorScheme.onSurface.withValues(alpha: 0.06),
+          color: dark
+              ? Colors.white.withValues(alpha: 0.08)
+              : theme.colorScheme.onSurface.withValues(alpha: 0.06),
           shape: const StadiumBorder(),
         ),
         child: Row(
@@ -820,7 +915,14 @@ class _TranslateChip extends StatelessWidget {
           children: [
             Icon(icon, size: 14, color: fg),
             const SizedBox(width: 4),
-            Text(label, style: theme.textTheme.labelMedium?.copyWith(fontSize: 12.5, height: 1.2, color: fg)),
+            Text(
+              label,
+              style: theme.textTheme.labelMedium?.copyWith(
+                fontSize: 12.5,
+                height: 1.2,
+                color: fg,
+              ),
+            ),
           ],
         ),
       ),

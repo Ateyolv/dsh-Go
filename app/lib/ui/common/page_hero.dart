@@ -2,12 +2,29 @@ import 'package:flutter/material.dart';
 
 import '../theme/theme.dart';
 
+/// Lets [AppPage] measure the headline of a [PageHero].
+class PageHeroTitleScope extends InheritedWidget {
+  const PageHeroTitleScope({
+    super.key,
+    required this.titleKey,
+    required super.child,
+  });
+
+  final GlobalKey titleKey;
+
+  static GlobalKey? maybeOf(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<PageHeroTitleScope>()?.titleKey;
+
+  @override
+  bool updateShouldNotify(PageHeroTitleScope oldWidget) => false;
+}
+
 /// Header of a detail page (skeleton B): a graphic, the title (two lines at
 /// most), one line of status, and two or three figures underneath.
 ///
 /// ```dart
 /// AppPage(
-///   title: '引擎',                       // shown in the bar once the hero is gone
+///   title: '引擎',                       // shown in the bar as the headline scrolls away
 ///   hero: PageHero(
 ///     leading: EngineRing(...),
 ///     title: '本机引擎',
@@ -62,13 +79,17 @@ class PageHero extends StatelessWidget {
         children: [
           Row(
             children: [
-              if (leading case final leading?) ...[leading, const SizedBox(width: 16)],
+              if (leading case final leading?) ...[
+                leading,
+                const SizedBox(width: 16),
+              ],
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Semantics(
+                      key: PageHeroTitleScope.maybeOf(context),
                       header: true,
                       child: Text(
                         title,
@@ -82,14 +103,19 @@ class PageHero extends StatelessWidget {
                       DefaultTextStyle.merge(
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodyMedium?.copyWith(color: colors.textTertiary),
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: colors.textTertiary,
+                        ),
                         child: subtitle,
                       ),
                     ],
                   ],
                 ),
               ),
-              if (trailing case final trailing?) ...[const SizedBox(width: 12), trailing],
+              if (trailing case final trailing?) ...[
+                const SizedBox(width: 12),
+                trailing,
+              ],
             ],
           ),
           if (stats.isNotEmpty) ...[
@@ -123,23 +149,36 @@ class HeroStat extends StatelessWidget {
   /// `12 分钟`, `1.2 GB`, `85%` → number + unit. The unit must start with a
   /// non-digit, so a bare `34` or `3080` stays whole; nor with `-` / `+`, so a
   /// version like `0.2.1-rc.2` stays whole too.
-  static final _numberThenUnit = RegExp(r'^([0-9][0-9.,:]*)(\s*)([^0-9\s.,:+\-].*)$');
+  static final _numberThenUnit = RegExp(
+    r'^([0-9][0-9.,:]*)(\s*)([^0-9\s.,:+\-].*)$',
+  );
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = DshColors.of(context);
     final numberStyle = AppType.tabular(theme.textTheme.titleLarge!);
-    final unitStyle = theme.textTheme.labelMedium?.copyWith(color: colors.textTertiary, fontWeight: FontWeight.w400);
+    final unitStyle = theme.textTheme.labelMedium?.copyWith(
+      color: colors.textTertiary,
+      fontWeight: FontWeight.w400,
+    );
     final match = _numberThenUnit.firstMatch(value.trim());
     final Widget figure = match == null
-        ? Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: numberStyle)
+        ? Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: numberStyle,
+          )
         : Text.rich(
             TextSpan(
               children: [
                 TextSpan(text: match.group(1), style: numberStyle),
                 // Keep the author's spacing: `2 小时` has a space, `85%` none.
-                TextSpan(text: '${match.group(2)}${match.group(3)}', style: unitStyle),
+                TextSpan(
+                  text: '${match.group(2)}${match.group(3)}',
+                  style: unitStyle,
+                ),
               ],
             ),
             maxLines: 1,
@@ -158,7 +197,9 @@ class HeroStat extends StatelessWidget {
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.bodySmall?.copyWith(color: colors.textTertiary),
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colors.textTertiary,
+            ),
           ),
         ],
       ),

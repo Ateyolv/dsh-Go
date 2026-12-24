@@ -9,11 +9,15 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
-/// 横向滚动区域两端还有内容时,那一端淡出 24。
+import '../theme/motion.dart';
+
+/// 横向滚动区域两端还有内容时,那一端淡出 [extent]。
 ///
 /// 只听自己那一层(depth 0)的滚动通知,不拦截,外层照常收到。
 class HorizontalEdgeFade extends StatefulWidget {
-  const HorizontalEdgeFade({super.key, required this.child});
+  const HorizontalEdgeFade({super.key, this.extent = 24, required this.child});
+
+  final double extent;
 
   final Widget child;
 
@@ -24,31 +28,42 @@ class HorizontalEdgeFade extends StatefulWidget {
 class _HorizontalEdgeFadeState extends State<HorizontalEdgeFade> {
   double _start = 0;
   double _end = 0;
+  bool _flatRendering = false;
 
   /// 不到 1 的余量是浮点误差,不算有内容。
-  static double _edge(double extent) => extent < 1 ? 0 : math.min(extent / 24, 1);
+  double _edge(double remaining) =>
+      remaining < 1 ? 0 : math.min(remaining / widget.extent, 1);
 
   bool _onMetrics(ScrollMetrics metrics) {
     if (metrics.axis != Axis.horizontal) return false;
-    final start = _edge(metrics.extentBefore);
-    final end = _edge(metrics.extentAfter);
+    // The mask paints physical edges. A reversed list starts on the right.
+    final reversed = metrics.axisDirection == AxisDirection.left;
+    final start = _edge(reversed ? metrics.extentAfter : metrics.extentBefore);
+    final end = _edge(reversed ? metrics.extentBefore : metrics.extentAfter);
     if (start != _start || end != _end) {
-      setState(() {
-        _start = start;
-        _end = end;
-      });
+      _start = start;
+      _end = end;
+      if (!_flatRendering) setState(() {});
     }
     return false;
   }
 
   @override
-  Widget build(BuildContext context) => NotificationListener<ScrollMetricsNotification>(
-    onNotification: (n) => n.depth == 0 && _onMetrics(n.metrics),
-    child: NotificationListener<ScrollNotification>(
+  Widget build(BuildContext context) {
+    _flatRendering = AppMotion.flatRendering(context);
+    return NotificationListener<ScrollMetricsNotification>(
       onNotification: (n) => n.depth == 0 && _onMetrics(n.metrics),
-      child: EdgeFadeMask(start: _start, end: _end, child: widget.child),
-    ),
-  );
+      child: NotificationListener<ScrollNotification>(
+        onNotification: (n) => n.depth == 0 && _onMetrics(n.metrics),
+        child: EdgeFadeMask(
+          start: _flatRendering ? 0 : _start,
+          end: _flatRendering ? 0 : _end,
+          extent: widget.extent,
+          child: widget.child,
+        ),
+      ),
+    );
+  }
 }
 
 /// Markdown 里的横向滚动(表格、成块公式)套上 [HorizontalEdgeFade];
@@ -57,7 +72,11 @@ class EdgeFadeScrollBehavior extends MaterialScrollBehavior {
   const EdgeFadeScrollBehavior();
 
   @override
-  Widget buildScrollbar(BuildContext context, Widget child, ScrollableDetails details) {
+  Widget buildScrollbar(
+    BuildContext context,
+    Widget child,
+    ScrollableDetails details,
+  ) {
     final result = super.buildScrollbar(context, child, details);
     if (axisDirectionToAxis(details.direction) != Axis.horizontal ||
         context.findAncestorWidgetOfExactType<HorizontalEdgeFade>() != null) {
@@ -89,12 +108,19 @@ class EdgeFadeMask extends SingleChildRenderObjectWidget {
       RenderHorizontalEdgeFade(start, end, axis, extent);
 
   @override
-  void updateRenderObject(BuildContext context, RenderHorizontalEdgeFade renderObject) =>
-      renderObject.update(start, end, axis: axis, extent: extent);
+  void updateRenderObject(
+    BuildContext context,
+    RenderHorizontalEdgeFade renderObject,
+  ) => renderObject.update(start, end, axis: axis, extent: extent);
 }
 
 class RenderHorizontalEdgeFade extends RenderProxyBox {
-  RenderHorizontalEdgeFade(this._start, this._end, [this._axis = Axis.horizontal, this._extent = 24.0]);
+  RenderHorizontalEdgeFade(
+    this._start,
+    this._end, [
+    this._axis = Axis.horizontal,
+    this._extent = 24.0,
+  ]);
 
   double _start;
   double _end;
@@ -109,8 +135,14 @@ class RenderHorizontalEdgeFade extends RenderProxyBox {
   @override
   bool get alwaysNeedsCompositing => _start > 0 || _end > 0;
 
-  void update(double start, double end, {Axis axis = Axis.horizontal, double extent = 24.0}) {
-    if (start == _start && end == _end && axis == _axis && extent == _extent) return;
+  void update(
+    double start,
+    double end, {
+    Axis axis = Axis.horizontal,
+    double extent = 24.0,
+  }) {
+    if (start == _start && end == _end && axis == _axis && extent == _extent)
+      return;
     final composited = alwaysNeedsCompositing;
     _start = start;
     _end = end;
@@ -172,20 +204,28 @@ class RollFade extends SingleChildRenderObjectWidget {
   static const feather = 0.1;
 
   @override
-  RenderRollFade createRenderObject(BuildContext context) => RenderRollFade(active);
+  RenderRollFade createRenderObject(BuildContext context) =>
+      RenderRollFade(active);
 
   @override
-  void updateRenderObject(BuildContext context, RenderRollFade renderObject) => renderObject.active = active;
+  void updateRenderObject(BuildContext context, RenderRollFade renderObject) =>
+      renderObject.active = active;
 }
 
 class RenderRollFade extends RenderProxyBox {
   RenderRollFade(this._active);
 
-  static const _stop = (RollFade.bleed + RollFade.feather) / (1 + 2 * RollFade.bleed);
+  static const _stop =
+      (RollFade.bleed + RollFade.feather) / (1 + 2 * RollFade.bleed);
   static const _fade = LinearGradient(
     begin: Alignment.topCenter,
     end: Alignment.bottomCenter,
-    colors: [Color(0x00FFFFFF), Color(0xFFFFFFFF), Color(0xFFFFFFFF), Color(0x00FFFFFF)],
+    colors: [
+      Color(0x00FFFFFF),
+      Color(0xFFFFFFFF),
+      Color(0xFFFFFFFF),
+      Color(0x00FFFFFF),
+    ],
     stops: [0, _stop, 1 - _stop, 1],
   );
 
@@ -214,7 +254,10 @@ class RenderRollFade extends RenderProxyBox {
     }
     final pad = size.height * RollFade.bleed;
     final band = Rect.fromLTRB(0, -pad, size.width, size.height + pad);
-    _clip.layer = context.pushClipRect(needsCompositing, offset, band, (context, offset) {
+    _clip.layer = context.pushClipRect(needsCompositing, offset, band, (
+      context,
+      offset,
+    ) {
       final mask = _mask.layer ??= ShaderMaskLayer();
       mask
         ..shader = _fade.createShader(Offset.zero & band.size)

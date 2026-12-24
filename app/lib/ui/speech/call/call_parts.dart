@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
 import '../../../feel/feel.dart';
+import '../../common/decorative_shader_mask.dart';
 import '../../theme/theme.dart';
 import 'call_visuals.dart';
 
@@ -61,7 +62,9 @@ class _CallKeyState extends State<CallKey> {
           transitionBuilder: (child, animation) => RotationTransition(
             turns: Tween(begin: -0.12, end: 0.0).animate(animation),
             child: ScaleTransition(
-              scale: Tween(begin: 0.6, end: 1.0).animate(CurvedAnimation(parent: animation, curve: Curves.easeOutBack)),
+              scale: Tween(begin: 0.6, end: 1.0).animate(
+                CurvedAnimation(parent: animation, curve: Curves.easeOutBack),
+              ),
               child: FadeTransition(opacity: animation, child: child),
             ),
           ),
@@ -80,7 +83,9 @@ class _CallKeyState extends State<CallKey> {
       enabled: widget.onTap != null,
       label: widget.label,
       child: GestureDetector(
-        onTapDown: widget.onTap == null ? null : (_) => setState(() => _down = true),
+        onTapDown: widget.onTap == null
+            ? null
+            : (_) => setState(() => _down = true),
         onTapCancel: () => setState(() => _down = false),
         onTapUp: (_) => setState(() => _down = false),
         onTap: widget.onTap == null
@@ -94,11 +99,17 @@ class _CallKeyState extends State<CallKey> {
           children: [
             AnimatedScale(
               scale: _down ? 0.88 : 1,
-              duration: AppMotion.of(context, _down ? AppMotion.press : AppMotion.standard),
+              duration: AppMotion.of(
+                context,
+                _down ? AppMotion.press : AppMotion.standard,
+              ),
               curve: _down ? Curves.easeOut : Curves.easeOutBack,
               child: widget.blur && !on
                   ? ClipOval(
-                      child: BackdropFilter(filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18), child: disc),
+                      child: BackdropFilter(
+                        filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                        child: disc,
+                      ),
                     )
                   : disc,
             ),
@@ -106,7 +117,8 @@ class _CallKeyState extends State<CallKey> {
             ExcludeSemantics(
               child: Text(
                 widget.label,
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(color: ink.dim, letterSpacing: 0.3),
+                style: Theme.of(context).textTheme.labelSmall
+                    ?.copyWith(color: ink.dim, letterSpacing: 0.3),
               ),
             ),
           ],
@@ -118,7 +130,13 @@ class _CallKeyState extends State<CallKey> {
 
 /// The red key that ends the call, glowing softly; its receiver tips down when pressed.
 class HangUpKey extends StatefulWidget {
-  const HangUpKey({super.key, required this.icon, required this.label, required this.onTap, this.size = 74});
+  const HangUpKey({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.size = 74,
+  });
 
   final IconData icon;
   final String label;
@@ -141,7 +159,9 @@ class _HangUpKeyState extends State<HangUpKey> {
       enabled: widget.onTap != null,
       label: widget.label,
       child: GestureDetector(
-        onTapDown: widget.onTap == null ? null : (_) => setState(() => _down = true),
+        onTapDown: widget.onTap == null
+            ? null
+            : (_) => setState(() => _down = true),
         onTapCancel: () => setState(() => _down = false),
         onTapUp: (_) => setState(() => _down = false),
         onTap: widget.onTap,
@@ -150,7 +170,10 @@ class _HangUpKeyState extends State<HangUpKey> {
           children: [
             AnimatedScale(
               scale: _down ? 0.9 : 1,
-              duration: AppMotion.of(context, _down ? AppMotion.press : AppMotion.standard),
+              duration: AppMotion.of(
+                context,
+                _down ? AppMotion.press : AppMotion.standard,
+              ),
               curve: _down ? Curves.easeOut : Curves.easeOutBack,
               child: Container(
                 width: widget.size,
@@ -163,13 +186,21 @@ class _HangUpKeyState extends State<HangUpKey> {
                     colors: [red, deep],
                   ),
                   boxShadow: [
-                    BoxShadow(color: red.withValues(alpha: _down ? 0.15 : 0.28), blurRadius: 22, spreadRadius: -6),
+                    BoxShadow(
+                      color: red.withValues(alpha: _down ? 0.15 : 0.28),
+                      blurRadius: 22,
+                      spreadRadius: -6,
+                    ),
                   ],
                 ),
                 child: AnimatedRotation(
                   turns: _down ? -0.06 : 0,
                   duration: AppMotion.of(context, AppMotion.quick),
-                  child: Icon(widget.icon, color: Colors.white, size: widget.size * 0.42),
+                  child: Icon(
+                    widget.icon,
+                    color: Colors.white,
+                    size: widget.size * 0.42,
+                  ),
                 ),
               ),
             ),
@@ -177,7 +208,8 @@ class _HangUpKeyState extends State<HangUpKey> {
             ExcludeSemantics(
               child: Text(
                 widget.label,
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(color: CallInk.of(context).dim),
+                style: Theme.of(context).textTheme.labelSmall
+                    ?.copyWith(color: CallInk.of(context).dim),
               ),
             ),
           ],
@@ -189,7 +221,12 @@ class _HangUpKeyState extends State<HangUpKey> {
 
 /// What is happening, sliding in when it changes; [dots] breathe after it.
 class CallStatus extends StatelessWidget {
-  const CallStatus({super.key, required this.text, this.dots = false, this.color});
+  const CallStatus({
+    super.key,
+    required this.text,
+    this.dots = false,
+    this.color,
+  });
 
   final String text;
   final bool dots;
@@ -197,8 +234,11 @@ class CallStatus extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = Theme.of(context).textTheme.titleSmall
-        ?.copyWith(color: color ?? CallInk.of(context).dim, letterSpacing: 1.2, fontWeight: FontWeight.w500);
+    final style = Theme.of(context).textTheme.titleSmall?.copyWith(
+      color: color ?? CallInk.of(context).dim,
+      letterSpacing: 1.2,
+      fontWeight: FontWeight.w500,
+    );
     return AnimatedSwitcher(
       duration: AppMotion.of(context, AppMotion.standard),
       switchInCurve: AppMotion.enter,
@@ -206,7 +246,10 @@ class CallStatus extends StatelessWidget {
       transitionBuilder: (child, animation) => FadeTransition(
         opacity: animation,
         child: SlideTransition(
-          position: Tween(begin: const Offset(0, 0.4), end: Offset.zero).animate(animation),
+          position: Tween(
+            begin: const Offset(0, 0.4),
+            end: Offset.zero,
+          ).animate(animation),
           child: child,
         ),
       ),
@@ -232,8 +275,10 @@ class _Dots extends StatefulWidget {
 }
 
 class _DotsState extends State<_Dots> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1200))
-    ..repeat();
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1200),
+  )..repeat();
 
   @override
   void dispose() {
@@ -253,11 +298,22 @@ class _DotsState extends State<_Dots> with SingleTickerProviderStateMixin {
             Padding(
               padding: const EdgeInsets.only(left: 3),
               child: Opacity(
-                opacity: 0.25 + 0.75 * (0.5 + 0.5 * math.sin((_c.value - i * 0.18) * math.pi * 2)).clamp(0.0, 1.0),
+                opacity:
+                    0.25 +
+                    0.75 *
+                        (0.5 +
+                                0.5 *
+                                    math.sin(
+                                      (_c.value - i * 0.18) * math.pi * 2,
+                                    ))
+                            .clamp(0.0, 1.0),
                 child: Container(
                   width: 4,
                   height: 4,
-                  decoration: BoxDecoration(color: widget.color, shape: BoxShape.circle),
+                  decoration: BoxDecoration(
+                    color: widget.color,
+                    shape: BoxShape.circle,
+                  ),
                 ),
               ),
             ),
@@ -278,10 +334,13 @@ class CallTimer extends StatefulWidget {
   State<CallTimer> createState() => _CallTimerState();
 }
 
-class _CallTimerState extends State<CallTimer> with SingleTickerProviderStateMixin {
+class _CallTimerState extends State<CallTimer>
+    with SingleTickerProviderStateMixin {
   Timer? _tick;
-  late final AnimationController _pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 1600))
-    ..repeat(reverse: true);
+  late final AnimationController _pulse = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1600),
+  )..repeat(reverse: true);
   Duration _frozen = Duration.zero;
 
   @override
@@ -293,11 +352,14 @@ class _CallTimerState extends State<CallTimer> with SingleTickerProviderStateMix
   /// The next second on the clock, as it turns.
   void _next() {
     _tick?.cancel();
-    _tick = Timer(Duration(milliseconds: 1000 - _elapsed().inMilliseconds % 1000), () {
-      if (!mounted) return;
-      if (widget.live) setState(() {});
-      _next();
-    });
+    _tick = Timer(
+      Duration(milliseconds: 1000 - _elapsed().inMilliseconds % 1000),
+      () {
+        if (!mounted) return;
+        if (widget.live) setState(() {});
+        _next();
+      },
+    );
   }
 
   @override
@@ -307,7 +369,9 @@ class _CallTimerState extends State<CallTimer> with SingleTickerProviderStateMix
     if (widget.since != old.since) _next();
   }
 
-  Duration _elapsed() => widget.since == null ? Duration.zero : DateTime.now().difference(widget.since!);
+  Duration _elapsed() => widget.since == null
+      ? Duration.zero
+      : DateTime.now().difference(widget.since!);
 
   @override
   void dispose() {
@@ -319,7 +383,8 @@ class _CallTimerState extends State<CallTimer> with SingleTickerProviderStateMix
   @override
   Widget build(BuildContext context) {
     final d = widget.live ? _elapsed() : _frozen;
-    final text = '${d.inMinutes.toString().padLeft(2, '0')}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
+    final text =
+        '${d.inMinutes.toString().padLeft(2, '0')}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
     if (AppMotion.reduced(context)) _pulse.stop();
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -331,8 +396,12 @@ class _CallTimerState extends State<CallTimer> with SingleTickerProviderStateMix
             height: 6,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: widget.live ? const Color(0xFF3FCB8E) : CallInk.of(context).faint,
-              boxShadow: widget.live ? const [BoxShadow(color: Color(0x8852E3A4), blurRadius: 6)] : null,
+              color: widget.live
+                  ? const Color(0xFF3FCB8E)
+                  : CallInk.of(context).faint,
+              boxShadow: widget.live
+                  ? const [BoxShadow(color: Color(0x8852E3A4), blurRadius: 6)]
+                  : null,
             ),
           ),
         ),
@@ -353,7 +422,12 @@ class _CallTimerState extends State<CallTimer> with SingleTickerProviderStateMix
 /// What the person said: up to [lines] lines, larger while they are still
 /// speaking ([speaking]) and stepping back once she answers.
 class HeardLine extends StatelessWidget {
-  const HeardLine({super.key, required this.text, this.speaking = false, this.lines = 3});
+  const HeardLine({
+    super.key,
+    required this.text,
+    this.speaking = false,
+    this.lines = 3,
+  });
 
   final String text;
   final bool speaking;
@@ -364,23 +438,35 @@ class HeardLine extends StatelessWidget {
     final ink = CallInk.of(context);
     final base = Theme.of(context).textTheme.bodyLarge!;
     final style = speaking
-        ? base.copyWith(color: ink.fg.withValues(alpha: 0.92), fontSize: 17, height: 1.55)
+        ? base.copyWith(
+            color: ink.fg.withValues(alpha: 0.92),
+            fontSize: 17,
+            height: 1.55,
+          )
         : base.copyWith(color: ink.dim, fontSize: 15, height: 1.5);
     return AnimatedSwitcher(
       duration: AppMotion.of(context, AppMotion.emphasized),
       switchInCurve: AppMotion.enter,
       switchOutCurve: AppMotion.exit,
-      layoutBuilder: (current, previous) => Stack(alignment: Alignment.bottomCenter, children: [...previous, ?current]),
+      layoutBuilder: (current, previous) => Stack(
+        alignment: Alignment.bottomCenter,
+        children: [...previous, ?current],
+      ),
       transitionBuilder: (child, animation) => FadeTransition(
         opacity: animation,
         child: SlideTransition(
-          position: Tween(begin: const Offset(0, 0.25), end: Offset.zero).animate(animation),
+          position: Tween(
+            begin: const Offset(0, 0.25),
+            end: Offset.zero,
+          ).animate(animation),
           child: child,
         ),
       ),
       // A new thing said comes in; words added to the same one just grow.
       child: KeyedSubtree(
-        key: ValueKey(text.isEmpty ? '' : text.substring(0, math.min(4, text.length))),
+        key: ValueKey(
+          text.isEmpty ? '' : text.substring(0, math.min(4, text.length)),
+        ),
         child: text.isEmpty
             ? const SizedBox(width: double.infinity)
             : AnimatedDefaultTextStyle(
@@ -389,7 +475,10 @@ class HeardLine extends StatelessWidget {
                 curve: AppMotion.std,
                 child: Builder(
                   builder: (context) => CaptionWindow(
-                    span: TextSpan(text: text, style: DefaultTextStyle.of(context).style),
+                    span: TextSpan(
+                      text: text,
+                      style: DefaultTextStyle.of(context).style,
+                    ),
                     lines: lines,
                   ),
                 ),
@@ -424,7 +513,9 @@ class _CaptionWindowState extends State<CaptionWindow> {
 
   @override
   void dispose() {
-    PaintingBinding.instance.systemFonts.removeListener(_painter.markNeedsLayout);
+    PaintingBinding.instance.systemFonts.removeListener(
+      _painter.markNeedsLayout,
+    );
     _painter.dispose();
     super.dispose();
   }
@@ -442,12 +533,16 @@ class _CaptionWindowState extends State<CaptionWindow> {
         ..layout(maxWidth: box.maxWidth);
       final count = _painter.computeLineMetrics().length;
       final height = _painter.height;
-      final text = Text.rich(span, textAlign: TextAlign.center, textScaler: scaler);
+      final text = Text.rich(
+        span,
+        textAlign: TextAlign.center,
+        textScaler: scaler,
+      );
       if (count <= lines) return SizedBox(width: double.infinity, child: text);
       return SizedBox(
         width: double.infinity,
         height: height / count * lines,
-        child: ShaderMask(
+        child: DecorativeShaderMask(
           shaderCallback: (rect) => LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
@@ -456,7 +551,11 @@ class _CaptionWindowState extends State<CaptionWindow> {
           ).createShader(rect),
           blendMode: BlendMode.dstIn,
           child: ClipRect(
-            child: OverflowBox(alignment: Alignment.bottomCenter, maxHeight: double.infinity, child: text),
+            child: OverflowBox(
+              alignment: Alignment.bottomCenter,
+              maxHeight: double.infinity,
+              child: text,
+            ),
           ),
         ),
       );
@@ -467,14 +566,24 @@ class _CaptionWindowState extends State<CaptionWindow> {
 /// [i] moved back off the middle of a surrogate pair: half an emoji in a
 /// span of its own is not text, and draws as a replacement mark.
 int _whole(String text, int i) =>
-    i > 0 && i < text.length && (text.codeUnitAt(i) & 0xFC00) == 0xDC00 && (text.codeUnitAt(i - 1) & 0xFC00) == 0xD800
+    i > 0 &&
+        i < text.length &&
+        (text.codeUnitAt(i) & 0xFC00) == 0xDC00 &&
+        (text.codeUnitAt(i - 1) & 0xFC00) == 0xD800
     ? i - 1
     : i;
 
 /// Her words as they arrive: the newest characters fade in one after another;
 /// past [lines] lines the oldest fade out at the top.
 class RevealText extends StatefulWidget {
-  const RevealText({super.key, required this.text, this.style, this.lines = 5, this.window = 220, this.done = false});
+  const RevealText({
+    super.key,
+    required this.text,
+    this.style,
+    this.lines = 5,
+    this.window = 220,
+    this.done = false,
+  });
 
   final String text;
 
@@ -490,7 +599,8 @@ class RevealText extends StatefulWidget {
   State<RevealText> createState() => _RevealTextState();
 }
 
-class _RevealTextState extends State<RevealText> with SingleTickerProviderStateMixin {
+class _RevealTextState extends State<RevealText>
+    with SingleTickerProviderStateMixin {
   late final Ticker _ticker = createTicker(_onTick);
   double _shown = 0;
   Duration _last = Duration.zero;
@@ -501,13 +611,17 @@ class _RevealTextState extends State<RevealText> with SingleTickerProviderStateM
   /// Where the reveal is headed: the end, its newest characters still coming
   /// in; once [RevealText.done], past it, so they come in whole. Nothing to
   /// reveal holds it at the start, for the words that come next.
-  double get _target => widget.text.isEmpty ? 0 : widget.text.length + (widget.done ? _tail.toDouble() : 0.0);
+  double get _target => widget.text.isEmpty
+      ? 0
+      : widget.text.length + (widget.done ? _tail.toDouble() : 0.0);
 
   @override
   void didUpdateWidget(RevealText old) {
     super.didUpdateWidget(old);
     if (widget.text.isEmpty ||
-        !widget.text.startsWith(old.text.substring(0, math.min(old.text.length, _shown.floor())))) {
+        !widget.text.startsWith(
+          old.text.substring(0, math.min(old.text.length, _shown.floor())),
+        )) {
       _shown = 0;
     }
     if (_shown < _target && !_ticker.isActive) {
@@ -523,7 +637,9 @@ class _RevealTextState extends State<RevealText> with SingleTickerProviderStateM
   }
 
   void _onTick(Duration elapsed) {
-    final dt = _last == Duration.zero ? 0.016 : (elapsed - _last).inMicroseconds / 1e6;
+    final dt = _last == Duration.zero
+        ? 0.016
+        : (elapsed - _last).inMicroseconds / 1e6;
     _last = elapsed;
     final target = _target;
     // Catch up faster the further behind: never more than a second late.
@@ -542,7 +658,9 @@ class _RevealTextState extends State<RevealText> with SingleTickerProviderStateM
   @override
   Widget build(BuildContext context) {
     final text = widget.text;
-    final shown = AppMotion.reduced(context) ? text.length + _tail.toDouble() : _shown;
+    final shown = AppMotion.reduced(context)
+        ? text.length + _tail.toDouble()
+        : _shown;
     final end = _whole(text, shown.ceil().clamp(0, text.length));
     // Past an emoji's first half, not back before it: the window stays [window] long.
     final cut = math.max(0, end - widget.window);
@@ -552,7 +670,8 @@ class _RevealTextState extends State<RevealText> with SingleTickerProviderStateM
     final spans = <InlineSpan>[];
     if (start > 0) spans.add(TextSpan(text: '…', style: base));
     final solidEnd = _whole(text, math.max(start, end - _tail));
-    if (solidEnd > start) spans.add(TextSpan(text: text.substring(start, solidEnd), style: base));
+    if (solidEnd > start)
+      spans.add(TextSpan(text: text.substring(start, solidEnd), style: base));
     for (var i = solidEnd; i < end;) {
       final next = _whole(text, i + 1) == i ? i + 2 : i + 1;
       final fade = ((shown - i) / _tail).clamp(0.0, 1.0);

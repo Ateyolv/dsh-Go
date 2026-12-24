@@ -2,6 +2,7 @@ import 'package:dsh_app/ui/chat/render/code_block.dart';
 import 'package:dsh_app/ui/chat/render/diff_view.dart';
 import 'package:dsh_app/ui/chat/render/markdown_body.dart';
 import 'package:dsh_app/ui/common/edge_fade.dart';
+import 'package:dsh_app/ui/theme/motion.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -18,7 +19,9 @@ void main() {
     ),
     'code': CodeBlock(code: 'final long = "${'x' * 200}";'),
     'diff': DiffView(diffText: '+${'x' * 200}'),
-    'formula': MarkdownBody(text: '\$\$${List.generate(40, (i) => 'a_{$i}').join(' + ')}\$\$'),
+    'formula': MarkdownBody(
+      text: '\$\$${List.generate(40, (i) => 'a_{$i}').join(' + ')}\$\$',
+    ),
   };
   for (final MapEntry(key: name, value: example) in examples.entries) {
     testWidgets('$name fades the edge that still has content', (tester) async {
@@ -49,7 +52,9 @@ void main() {
       expect((render.start, render.end > 0), (0, true));
       final position = tester
           .state<ScrollableState>(
-            find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.right),
+            find.byWidgetPredicate(
+              (w) => w is Scrollable && w.axisDirection == AxisDirection.right,
+            ),
           )
           .position;
       position.jumpTo(position.maxScrollExtent);
@@ -58,16 +63,53 @@ void main() {
       expect(notifications, greaterThan(0));
     });
   }
+  testWidgets(
+    'lightweight static rendering keeps the scroll tree and skips its mask',
+    (tester) async {
+      Widget page(bool flat) => testApp(
+        AppMotionScope(
+          fluid: false,
+          flatRendering: flat,
+          child: Scaffold(body: SizedBox(width: 300, child: examples['code'])),
+        ),
+      );
+      await tester.pumpWidget(page(true));
+      await tester.pump();
+      final fade = find.byType(HorizontalEdgeFade);
+      final scrollable = find.byWidgetPredicate(
+        (w) => w is Scrollable && w.axisDirection == AxisDirection.right,
+      );
+      final render = tester.renderObject<RenderHorizontalEdgeFade>(fade);
+      final position = tester.state<ScrollableState>(scrollable).position;
+      expect(position.maxScrollExtent, greaterThan(0));
+      expect(render.alwaysNeedsCompositing, isFalse);
+      position.jumpTo(position.maxScrollExtent);
+      await tester.pump();
+      expect(render.alwaysNeedsCompositing, isFalse);
+      await tester.pumpWidget(page(false));
+      expect(
+        tester.state<ScrollableState>(scrollable).position,
+        same(position),
+      );
+      expect(position.pixels, position.maxScrollExtent);
+      expect((render.start, render.end), (1, 0));
+    },
+  );
   testWidgets('content that fits draws without a mask layer', (tester) async {
     await tester.pumpWidget(
       testApp(
         const Scaffold(
-          body: SizedBox(width: 300, child: MarkdownBody(text: '| a | b |\n|---|---|\n| 1 | 2 |')),
+          body: SizedBox(
+            width: 300,
+            child: MarkdownBody(text: '| a | b |\n|---|---|\n| 1 | 2 |'),
+          ),
         ),
       ),
     );
     await tester.pump();
-    final render = tester.renderObject<RenderHorizontalEdgeFade>(find.byType(HorizontalEdgeFade));
+    final render = tester.renderObject<RenderHorizontalEdgeFade>(
+      find.byType(HorizontalEdgeFade),
+    );
     expect((render.start, render.end), (0, 0));
     expect(render.alwaysNeedsCompositing, isFalse);
   });
@@ -75,7 +117,10 @@ void main() {
     await tester.pumpWidget(
       testApp(
         Scaffold(
-          body: SizedBox(width: 300, child: CodeBlock(code: 'x' * 200, replyActions: true)),
+          body: SizedBox(
+            width: 300,
+            child: CodeBlock(code: 'x' * 200, replyActions: true),
+          ),
         ),
       ),
     );

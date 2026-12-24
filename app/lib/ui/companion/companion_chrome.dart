@@ -8,14 +8,14 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../companion/companion_tool_state.dart' show CompanionLiveThinking, CompanionLiveTool;
+import '../../companion/companion_tool_state.dart'
+    show CompanionLiveThinking, CompanionLiveTool;
 import '../../l10n/l10n.dart';
 import '../../pets/pet_signals.dart';
 import '../../pets/pet_state.dart';
 import '../../state/companion_appearance_state.dart';
 import '../common/edge_fade.dart';
-import '../common/decorative_shader_mask.dart';
-import '../common/fade_in.dart;
+import '../common/fade_in.dart';
 import '../common/pressable.dart';
 import '../common/smooth_size.dart';
 import '../common/text_scramble.dart';
@@ -30,7 +30,8 @@ import '../theme/typography.dart';
 import 'companion_backdrop.dart';
 import 'companion_keys.dart';
 import 'companion_live_process.dart';
-import 'companion_log_rows.dart' show CompanionEven, CompanionLogPane, CompanionYourWords;
+import 'companion_log_rows.dart'
+    show CompanionEven, CompanionLogPane, CompanionYourWords;
 import 'companion_shore.dart';
 import 'companion_water.dart' show CompanionPondering;
 
@@ -42,10 +43,23 @@ const companionEdge = 12.0;
 // looks the same.
 
 /// What she's doing, for the line under her name.
-enum CompanionActivity { idle, listening, thinking, speaking, sleeping, away, snacking, playing, resting }
+enum CompanionActivity {
+  idle,
+  listening,
+  thinking,
+  speaking,
+  sleeping,
+  away,
+  snacking,
+  playing,
+  resting,
+}
 
 /// What she's doing, in a word or two (her name plate, the full log's header).
-String companionActivityLabel(BuildContext context, CompanionActivity activity) {
+String companionActivityLabel(
+  BuildContext context,
+  CompanionActivity activity,
+) {
   final l10n = context.l10n;
   return switch (activity) {
     CompanionActivity.idle => l10n.companionStatusIdle,
@@ -62,7 +76,12 @@ String companionActivityLabel(BuildContext context, CompanionActivity activity) 
 
 /// Her name and what she's doing, on one line: the words change in place.
 class CompanionHerName extends StatelessWidget {
-  const CompanionHerName({super.key, required this.name, this.doing, this.thinking = false});
+  const CompanionHerName({
+    super.key,
+    required this.name,
+    this.doing,
+    this.thinking = false,
+  });
 
   final String name;
   final String? doing;
@@ -73,7 +92,9 @@ class CompanionHerName extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final style = theme.textTheme.bodySmall?.copyWith(color: DshColors.of(context).textTertiary);
+    final style = theme.textTheme.bodySmall?.copyWith(
+      color: DshColors.of(context).textTertiary,
+    );
     return Row(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.baseline,
@@ -85,15 +106,26 @@ class CompanionHerName extends StatelessWidget {
             name,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ),
         if (doing case final doing?)
           AppMotion.textScramble(context)
-              ? _CompanionScrambleStatus(text: doing, style: style, shimmer: thinking)
+              ? _CompanionScrambleStatus(
+                  text: doing,
+                  style: style,
+                  shimmer: thinking,
+                )
               : CompanionChanging(
                   value: doing,
-                  child: TextShimmer(doing, maxLines: 1, style: style, active: thinking),
+                  child: TextShimmer(
+                    doing,
+                    maxLines: 1,
+                    style: style,
+                    active: thinking,
+                  ),
                 ),
       ],
     );
@@ -102,7 +134,13 @@ class CompanionHerName extends StatelessWidget {
 
 /// Her name over her stage; a tap goes to how her room looks.
 class CompanionNamePlate extends StatelessWidget {
-  const CompanionNamePlate({super.key, required this.name, required this.activity, this.status, this.onTap});
+  const CompanionNamePlate({
+    super.key,
+    required this.name,
+    required this.activity,
+    this.status,
+    this.onTap,
+  });
 
   final String name;
   final CompanionActivity activity;
@@ -128,7 +166,11 @@ class CompanionNamePlate extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 17),
             child: Center(
               widthFactor: 1,
-              child: CompanionHerName(name: name, doing: doing, thinking: activity == CompanionActivity.thinking),
+              child: CompanionHerName(
+                name: name,
+                doing: doing,
+                thinking: activity == CompanionActivity.thinking,
+              ),
             ),
           ),
         ),
@@ -165,7 +207,11 @@ class CompanionTopBar extends StatelessWidget {
     final back = CompanionKeys(
       grouped: true,
       children: [
-        CompanionKey(icon: AppIcons.back, label: MaterialLocalizations.of(context).backButtonTooltip, onTap: onBack),
+        CompanionKey(
+          icon: AppIcons.back,
+          label: MaterialLocalizations.of(context).backButtonTooltip,
+          onTap: onBack,
+        ),
       ],
     );
     if (!ready) return Align(alignment: Alignment.centerLeft, child: back);
@@ -178,7 +224,12 @@ class CompanionTopBar extends StatelessWidget {
         ),
         Expanded(
           child: Center(
-            child: CompanionNamePlate(name: name, activity: activity, status: status, onTap: onName),
+            child: CompanionNamePlate(
+              name: name,
+              activity: activity,
+              status: status,
+              onTap: onName,
+            ),
           ),
         ),
         CompanionKeys(grouped: true, children: keys),
@@ -190,14 +241,19 @@ class CompanionTopBar extends StatelessWidget {
 /// 伙伴名牌开启字符解码（[AppMotion.textScramble]）时的状态词容器：
 /// 状态切换先做 0px 零抖动解码，进入思考态解码落定后再柔和接棒 [TextShimmer]，两者不叠播。
 class _CompanionScrambleStatus extends StatefulWidget {
-  const _CompanionScrambleStatus({required this.text, required this.style, required this.shimmer});
+  const _CompanionScrambleStatus({
+    required this.text,
+    required this.style,
+    required this.shimmer,
+  });
 
   final String text;
   final TextStyle? style;
   final bool shimmer;
 
   @override
-  State<_CompanionScrambleStatus> createState() => _CompanionScrambleStatusState();
+  State<_CompanionScrambleStatus> createState() =>
+      _CompanionScrambleStatusState();
 }
 
 class _CompanionScrambleStatusState extends State<_CompanionScrambleStatus> {
@@ -238,9 +294,19 @@ class _CompanionScrambleStatusState extends State<_CompanionScrambleStatus> {
   @override
   Widget build(BuildContext context) {
     if (widget.shimmer && !_scrambling && AppMotion.textShimmer(context)) {
-      return TextShimmer(widget.text, maxLines: 1, style: widget.style, active: true);
+      return TextShimmer(
+        widget.text,
+        maxLines: 1,
+        style: widget.style,
+        active: true,
+      );
     }
-    return TextScramble(widget.text, maxLines: 1, style: widget.style, animateOnMount: _pendingMountScramble);
+    return TextScramble(
+      widget.text,
+      maxLines: 1,
+      style: widget.style,
+      animateOnMount: _pendingMountScramble,
+    );
   }
 }
 
@@ -254,9 +320,14 @@ class _Rise extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fluid = AppMotion.fluid(context);
-    final duration = AppMotion.of(context, fluid ? AppMotion.riseCurve.duration : AppMotion.standard);
+    final duration = AppMotion.of(
+      context,
+      fluid ? AppMotion.riseCurve.duration : AppMotion.standard,
+    );
     final fadeDuration = AppMotion.of(context, AppMotion.standard);
-    final content = child ?? const SizedBox(key: ValueKey('nothing'), width: double.infinity);
+    final content =
+        child ??
+        const SizedBox(key: ValueKey('nothing'), width: double.infinity);
     // Avoid zero-duration AnimatedSize's RenderAnimatedSize performLayout assertion under reduced motion.
     if (fadeDuration == Duration.zero) return content;
     return AnimatedSize(
@@ -268,18 +339,25 @@ class _Rise extends StatelessWidget {
         duration: duration,
         switchInCurve: AppMotion.enter,
         switchOutCurve: AppMotion.exit,
-        layoutBuilder: (current, previous) =>
-            Stack(alignment: Alignment.bottomCenter, children: [...previous, ?current]),
+        layoutBuilder: (current, previous) => Stack(
+          alignment: Alignment.bottomCenter,
+          children: [...previous, ?current],
+        ),
         transitionBuilder: (child, animation) {
           final opacity = CurvedAnimation(
             parent: animation,
             curve: const Interval(0.0, 0.72, curve: AppMotion.enter),
           );
-          final slide = fluid ? CurvedAnimation(parent: animation, curve: AppMotion.riseCurve) : animation;
+          final slide = fluid
+              ? CurvedAnimation(parent: animation, curve: AppMotion.riseCurve)
+              : animation;
           final transition = FadeTransition(
             opacity: opacity,
             child: SlideTransition(
-              position: Tween(begin: Offset(0, fluid ? 0.12 : 0.06), end: Offset.zero).animate(slide),
+              position: Tween(
+                begin: Offset(0, fluid ? 0.12 : 0.06),
+                end: Offset.zero,
+              ).animate(slide),
               child: child,
             ),
           );
@@ -345,7 +423,12 @@ class CompanionSpeech extends StatelessWidget {
     final colors = DshColors.of(context);
     final words = text;
     final tool = showProcess ? liveTool : null;
-    final thought = showProcess && liveThinking != null && liveThinking!.text.trim().isNotEmpty ? liveThinking : null;
+    final thought =
+        showProcess &&
+            liveThinking != null &&
+            liveThinking!.text.trim().isNotEmpty
+        ? liveThinking
+        : null;
     final doing = tool != null || thought != null;
 
     Widget? shown;
@@ -364,7 +447,9 @@ class CompanionSpeech extends StatelessWidget {
           behavior: HitTestBehavior.opaque,
           onTap: onPullBack,
           child: ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: math.max(56, MediaQuery.sizeOf(context).height * 0.26)),
+            constraints: BoxConstraints(
+              maxHeight: math.max(56, MediaQuery.sizeOf(context).height * 0.26),
+            ),
             child: EdgeFadeMask(
               axis: Axis.vertical,
               start: 1,
@@ -378,7 +463,9 @@ class CompanionSpeech extends StatelessWidget {
                   // Even a short line can be pulled on.
                   physics: onPullBack == null
                       ? null
-                      : const AlwaysScrollableScrollPhysics(parent: ClampingScrollPhysics()),
+                      : const AlwaysScrollableScrollPhysics(
+                          parent: ClampingScrollPhysics(),
+                        ),
                   child: SizedBox(
                     width: double.infinity,
                     child: Padding(
@@ -444,7 +531,9 @@ class _SaidState extends State<_Said> {
   @override
   Widget build(BuildContext context) {
     final words = Text(widget.words, style: widget.style);
-    return _grew ? words : CompanionEven(text: widget.words, style: widget.style, child: words);
+    return _grew
+        ? words
+        : CompanionEven(text: widget.words, style: widget.style, child: words);
   }
 }
 
@@ -478,12 +567,16 @@ class _PullBackState extends State<_PullBack> {
       case OverscrollNotification(:final overscroll, :final dragDetails?):
         // Down past the edge adds; any way back takes it off again.
         final dy = dragDetails.delta.dy;
-        _pulled = math.max(0.0, _pulled + (dy > 0 && overscroll > 0 ? overscroll : -dy.abs()));
+        _pulled = math.max(
+          0.0,
+          _pulled + (dy > 0 && overscroll > 0 ? overscroll : -dy.abs()),
+        );
         if (!_fired && _pulled > _far) {
           _fired = true;
           pull();
         }
-      case ScrollUpdateNotification(:final dragDetails?) when dragDetails.delta.dy < 0:
+      case ScrollUpdateNotification(:final dragDetails?)
+          when dragDetails.delta.dy < 0:
         _pulled = math.max(0.0, _pulled + dragDetails.delta.dy);
       default:
         break;
@@ -492,13 +585,17 @@ class _PullBackState extends State<_PullBack> {
   }
 
   @override
-  Widget build(BuildContext context) => NotificationListener<ScrollMetricsNotification>(
-    onNotification: (notification) {
-      if (notification.depth == 0) widget.onFrame?.call();
-      return false;
-    },
-    child: NotificationListener<ScrollNotification>(onNotification: _onNotification, child: widget.child),
-  );
+  Widget build(BuildContext context) =>
+      NotificationListener<ScrollMetricsNotification>(
+        onNotification: (notification) {
+          if (notification.depth == 0) widget.onFrame?.call();
+          return false;
+        },
+        child: NotificationListener<ScrollNotification>(
+          onNotification: _onNotification,
+          child: widget.child,
+        ),
+      );
 }
 
 /// What the person just said, until she starts answering: up out of the input, looking as it
@@ -567,7 +664,11 @@ class CompanionPill extends StatelessWidget {
         if (onTap != null) Icon(AppIcons.disclosure, size: 13, color: quiet),
       ],
     );
-    if (onTap == null) return Padding(padding: const EdgeInsets.fromLTRB(10, 5, 10, 8), child: line);
+    if (onTap == null)
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(10, 5, 10, 8),
+        child: line,
+      );
     return Align(
       alignment: Alignment.centerLeft,
       child: Pressable(
@@ -576,10 +677,15 @@ class CompanionPill extends StatelessWidget {
           padding: const EdgeInsets.only(bottom: 8),
           child: DecoratedBox(
             decoration: ShapeDecoration(
-              color: scheme.primary.withValues(alpha: theme.brightness == Brightness.dark ? 0.16 : 0.1),
+              color: scheme.primary.withValues(
+                alpha: theme.brightness == Brightness.dark ? 0.16 : 0.1,
+              ),
               shape: const StadiumBorder(),
             ),
-            child: Padding(padding: const EdgeInsets.fromLTRB(12, 7, 11, 7), child: line),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 7, 11, 7),
+              child: line,
+            ),
           ),
         ),
       ),
@@ -654,7 +760,11 @@ class CompanionInvite extends StatelessWidget {
                         children: [
                           if (mark != null) ExcludeSemantics(child: mark),
                           Expanded(
-                            child: Text(text, style: Theme.of(context).textTheme.bodyMedium?.copyWith(height: 1.5)),
+                            child: Text(
+                              text,
+                              style: Theme.of(context).textTheme.bodyMedium
+                                  ?.copyWith(height: 1.5),
+                            ),
                           ),
                         ],
                       ),
@@ -670,14 +780,20 @@ class CompanionInvite extends StatelessWidget {
                         children: [
                           Pressable(
                             child: TextButton(
-                              style: key(scheme.onSurfaceVariant, Colors.transparent),
+                              style: key(
+                                scheme.onSurfaceVariant,
+                                Colors.transparent,
+                              ),
                               onPressed: onDecline,
                               child: Text(decline),
                             ),
                           ),
                           Pressable(
                             child: TextButton(
-                              style: key(scheme.primary, scheme.primary.withValues(alpha: 0.12)),
+                              style: key(
+                                scheme.primary,
+                                scheme.primary.withValues(alpha: 0.12),
+                              ),
                               onPressed: onAccept,
                               child: Text(accept),
                             ),
@@ -688,7 +804,8 @@ class CompanionInvite extends StatelessWidget {
                     if (left != null && !AppMotion.reduced(context))
                       _Fuse(
                         key: ValueKey('fuse-$id-${left.inMilliseconds ~/ 250}'),
-                        from: (left.inMilliseconds / total.inMilliseconds).clamp(0.0, 1.0),
+                        from: (left.inMilliseconds / total.inMilliseconds)
+                            .clamp(0.0, 1.0),
                         duration: left,
                       ),
                   ],
@@ -718,7 +835,8 @@ class _Fuse extends StatelessWidget {
           widthFactor: t,
           child: DecoratedBox(
             decoration: ShapeDecoration(
-              color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.4),
+              color: Theme.of(context).colorScheme.primary
+                  .withValues(alpha: 0.4),
               shape: const StadiumBorder(),
             ),
             child: const SizedBox(height: 2),
@@ -734,7 +852,8 @@ class CompanionCushionMark extends StatelessWidget {
   const CompanionCushionMark({super.key});
 
   @override
-  Widget build(BuildContext context) => const CustomPaint(size: Size(24, 17), painter: _CushionPainter());
+  Widget build(BuildContext context) =>
+      const CustomPaint(size: Size(24, 17), painter: _CushionPainter());
 }
 
 class _CushionPainter extends CustomPainter {
@@ -750,14 +869,25 @@ class _CushionPainter extends CustomPainter {
     Path leaf(double baseX, double tipX, double tipY, double lean) => Path()
       ..moveTo(baseX - w * 0.05, h * 0.56)
       ..quadraticBezierTo(baseX - w * 0.06 + lean, h * 0.2, tipX, tipY)
-      ..quadraticBezierTo(baseX + w * 0.07 + lean, h * 0.26, baseX + w * 0.05, h * 0.56)
+      ..quadraticBezierTo(
+        baseX + w * 0.07 + lean,
+        h * 0.26,
+        baseX + w * 0.05,
+        h * 0.56,
+      )
       ..close();
     final blade = Paint()..color = _seaweed;
     canvas
       ..drawPath(leaf(w * 0.74, w * 0.78, 0, -w * 0.02), blade)
       ..drawPath(leaf(w * 0.86, w * 0.99, h * 0.1, w * 0.05), blade)
-      ..drawRRect(RRect.fromLTRBR(0, h * 0.4, w, h, Radius.elliptical(w / 2, h * 0.32)), Paint()..color = shade)
-      ..drawOval(Rect.fromLTRB(w * 0.04, h * 0.34, w * 0.96, h * 0.78), Paint()..color = light)
+      ..drawRRect(
+        RRect.fromLTRBR(0, h * 0.4, w, h, Radius.elliptical(w / 2, h * 0.32)),
+        Paint()..color = shade,
+      )
+      ..drawOval(
+        Rect.fromLTRB(w * 0.04, h * 0.34, w * 0.96, h * 0.78),
+        Paint()..color = light,
+      )
       // The quilting across the top.
       ..drawPath(
         Path()
@@ -779,14 +909,19 @@ class _CushionPainter extends CustomPainter {
 /// The room's backdrop for screens without her Live2D stage: now follows the
 /// user's [CompanionAppearance] instead of a fixed blue gradient.
 class CompanionWater extends ConsumerWidget {
-  const CompanionWater({super.key, required this.child, this.appearanceOverride});
+  const CompanionWater({
+    super.key,
+    required this.child,
+    this.appearanceOverride,
+  });
 
   final Widget child;
   final CompanionAppearance? appearanceOverride;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final CompanionAppearance appearance = appearanceOverride ?? ref.watch(companionAppearanceProvider);
+    final CompanionAppearance appearance =
+        appearanceOverride ?? ref.watch(companionAppearanceProvider);
     return CompanionRoomBackdrop(appearance: appearance, child: child);
   }
 }
@@ -816,7 +951,11 @@ class CompanionPixelWhale extends ConsumerWidget {
         clipBehavior: Clip.none,
         children: [
           Positioned.fill(
-            child: PetSprite(pack: pack, anim: pack.animFor(state), scale: scale),
+            child: PetSprite(
+              pack: pack,
+              anim: pack.animFor(state),
+              scale: scale,
+            ),
           ),
         ],
       ),
@@ -878,14 +1017,19 @@ class CompanionWelcome extends StatelessWidget {
         Text(
           title,
           textAlign: TextAlign.center,
-          style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w600),
+          style: theme.textTheme.headlineSmall?.copyWith(
+            fontWeight: FontWeight.w600,
+          ),
         ),
         Padding(
           padding: const EdgeInsets.only(top: 8),
           child: Text(
             message,
             textAlign: TextAlign.center,
-            style: theme.textTheme.bodyMedium?.copyWith(height: 1.6, color: scheme.onSurfaceVariant),
+            style: theme.textTheme.bodyMedium?.copyWith(
+              height: 1.6,
+              color: scheme.onSurfaceVariant,
+            ),
           ),
         ),
         Padding(
@@ -898,7 +1042,10 @@ class CompanionWelcome extends StatelessWidget {
                     key: ValueKey('busy'),
                     height: 50,
                     child: Center(
-                      child: SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2.2)),
+                      child: SizedBox.square(
+                        dimension: 22,
+                        child: CircularProgressIndicator(strokeWidth: 2.2),
+                      ),
                     ),
                   )
                 : SizedBox(
@@ -919,7 +1066,10 @@ class CompanionWelcome extends StatelessWidget {
           ),
         ),
         if (secondary case final label? when !busy)
-          Padding(padding: const EdgeInsets.only(top: 6), child: quieter(label, onSecondary)),
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: quieter(label, onSecondary),
+          ),
         if (tertiary case final label? when !busy) quieter(label, onTertiary),
         Padding(
           padding: const EdgeInsets.only(top: 14),
@@ -965,12 +1115,18 @@ class _Afloat extends StatelessWidget {
             child: Center(
               heightFactor: 1,
               child: SingleChildScrollView(
-                padding: EdgeInsets.fromLTRB(36, 10, 36, MediaQuery.paddingOf(context).bottom + 24),
+                padding: EdgeInsets.fromLTRB(
+                  36,
+                  10,
+                  36,
+                  MediaQuery.paddingOf(context).bottom + 24,
+                ),
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 340),
                   child: Column(
                     children: [
-                      for (final (index, child) in children.indexed) FadeSlideIn(index: index + 1, child: child),
+                      for (final (index, child) in children.indexed)
+                        FadeSlideIn(index: index + 1, child: child),
                     ],
                   ),
                 ),
@@ -992,7 +1148,8 @@ class CompanionArriving extends StatelessWidget {
     children: [
       Text(
         context.l10n.companionArriving,
-        style: Theme.of(context).textTheme.bodySmall?.copyWith(color: DshColors.of(context).textTertiary),
+        style: Theme.of(context).textTheme.bodySmall
+            ?.copyWith(color: DshColors.of(context).textTertiary),
       ),
     ],
   );

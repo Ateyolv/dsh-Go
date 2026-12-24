@@ -137,11 +137,9 @@ class RefreshRateService {
     _mode = mode;
     _idle?.cancel();
     _idle = null;
-    if (mode != RefreshRateMode.auto) {
-      _active = false;
-      _motionRun = 0;
-    }
+    _motionRun = 0;
     _lastFrame = null;
+    // Switch modes before releasing an auto vote so max never briefly drops the vote.
     _sendMode();
     _release();
   }
@@ -152,14 +150,20 @@ class RefreshRateService {
     _passiveFrame = false;
     _pointerMoved = false;
     if (_mode != RefreshRateMode.auto) return;
-    final activeTickers = _activeTickersOverride ?? SchedulerBinding.instance.transientCallbackCount;
+    final activeTickers =
+        _activeTickersOverride ??
+        SchedulerBinding.instance.transientCallbackCount;
     // Ignore frames driven solely by ambient breathers or 30 fps wallpapers so they
     // never start or hold 120 Hz, without resetting _motionRun between touch samples.
-    if (!pointerMoved && activeTickers <= _passiveTickers && (_passiveTickers > 0 || passiveFrame)) {
+    if (!pointerMoved &&
+        activeTickers <= _passiveTickers &&
+        (_passiveTickers > 0 || passiveFrame)) {
       return;
     }
     final previous = _lastFrame;
-    _motionRun = previous != null && timeStamp - previous <= motionGap ? _motionRun + 1 : 0;
+    _motionRun = previous != null && timeStamp - previous <= motionGap
+        ? _motionRun + 1
+        : 0;
     _lastFrame = timeStamp;
     if (_motionRun < motionFrames) return;
     _hold(timeStamp);
@@ -203,12 +207,18 @@ class RefreshRateService {
   void _sendActive(bool active) => _send('setFrameActive', {'active': active});
 
   void _send(String method, Map<String, Object?> arguments) {
-    unawaited(channel.invokeMethod<void>(method, arguments).catchError((Object _) {}));
+    unawaited(
+      channel.invokeMethod<void>(method, arguments).catchError((Object _) {}),
+    );
   }
 
   /// Test seam: a frame, since tests don't register the listener.
   @visibleForTesting
-  void frameForTest(Duration timeStamp, {int? activeTickers, bool pointerMoved = false}) {
+  void frameForTest(
+    Duration timeStamp, {
+    int? activeTickers,
+    bool pointerMoved = false,
+  }) {
     _activeTickersOverride = activeTickers;
     if (pointerMoved) _pointerMoved = true;
     try {

@@ -21,7 +21,7 @@ import '../../l10n/l10n.dart';
 import '../chat/widgets/tool_images.dart' show ToolImages;
 import '../common/edge_fade.dart';
 import '../common/decorative_shader_mask.dart';
-import '../common/expand_reveal.dart;
+import '../common/expand_reveal.dart';
 import '../common/pressable.dart';
 import '../common/sliding_number.dart';
 import '../hive/room_page.dart';
@@ -31,7 +31,12 @@ import '../theme/semantic_colors.dart';
 import '../theme/surfaces.dart';
 import '../theme/typography.dart';
 import 'companion_backdrop.dart' show companionNight;
-import 'companion_chrome.dart' show CompanionActivity, CompanionHerName, companionActivityLabel, companionEdge;
+import 'companion_chrome.dart'
+    show
+        CompanionActivity,
+        CompanionHerName,
+        companionActivityLabel,
+        companionEdge;
 import 'companion_empty.dart';
 import 'companion_hive_card.dart';
 import 'companion_keys.dart';
@@ -166,7 +171,8 @@ class CompanionLog extends StatefulWidget {
   /// long press on the ball, then a finger to move her and two to grow or
   /// shrink her. [settled] once a move is over (or put back), to keep.
   final CompanionOrbFrame orbFrame;
-  final void Function(CompanionOrbFrame frame, {required bool settled})? onOrbFrame;
+  final void Function(CompanionOrbFrame frame, {required bool settled})?
+  onOrbFrame;
 
   /// Out of her room altogether, from the full log (it is a view of the room,
   /// not something over it); null: the full log only puts itself away.
@@ -211,7 +217,11 @@ class CompanionOrbFrame {
   CompanionOrbFrame clamped() {
     final grown = zoom.clamp(0.6, 2.5);
     final reach = min(grown, 2.0);
-    return CompanionOrbFrame(dx: dx.clamp(-reach, reach), dy: dy.clamp(-reach, reach), zoom: grown);
+    return CompanionOrbFrame(
+      dx: dx.clamp(-reach, reach),
+      dy: dy.clamp(-reach, reach),
+      zoom: grown,
+    );
   }
 
   String encode() => '$dx,$dy,$zoom';
@@ -221,19 +231,29 @@ class CompanionOrbFrame {
     final parts = raw?.split(',');
     if (parts == null || parts.length != 3) return null;
     final [dx, dy, zoom] = [for (final part in parts) double.tryParse(part)];
-    if (dx == null || dy == null || zoom == null || !dx.isFinite || !dy.isFinite || !(zoom > 0)) return null;
+    if (dx == null ||
+        dy == null ||
+        zoom == null ||
+        !dx.isFinite ||
+        !dy.isFinite ||
+        !(zoom > 0))
+      return null;
     return CompanionOrbFrame(dx: dx, dy: dy, zoom: zoom).clamped();
   }
 
   @override
   bool operator ==(Object other) =>
-      other is CompanionOrbFrame && other.dx == dx && other.dy == dy && other.zoom == zoom;
+      other is CompanionOrbFrame &&
+      other.dx == dx &&
+      other.dy == dy &&
+      other.zoom == zoom;
 
   @override
   int get hashCode => Object.hash(dx, dy, zoom);
 }
 
-class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMixin {
+class _CompanionLogState extends State<CompanionLog>
+    with TickerProviderStateMixin {
   final _scroll = ScrollController();
   final _search = TextEditingController();
 
@@ -320,9 +340,13 @@ class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMix
   @override
   void initState() {
     super.initState();
-    _level = AnimationController(vsync: this, value: _full ? 1 : 0)..addListener(_rose);
+    _level = AnimationController(vsync: this, value: _full ? 1 : 0)
+      ..addListener(_rose);
     _fold = AnimationController(vsync: this)..addListener(_carry);
-    _ripple = AnimationController(vsync: this, duration: const Duration(milliseconds: 1500));
+    _ripple = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1500),
+    );
     _set = AnimationController(vsync: this, value: 1);
     if (!_veil) _scroll.addListener(_moved);
   }
@@ -342,9 +366,13 @@ class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMix
   @override
   void didUpdateWidget(CompanionLog old) {
     super.didUpdateWidget(old);
-    if (!_frameMoving && widget.orbFrame != old.orbFrame) _frameLast = widget.orbFrame;
-    if (widget.activity == CompanionActivity.thinking && old.activity != CompanionActivity.thinking) {
-      _asked = old.activity == CompanionActivity.speaking ? 0 : old.entries.length;
+    if (!_frameMoving && widget.orbFrame != old.orbFrame)
+      _frameLast = widget.orbFrame;
+    if (widget.activity == CompanionActivity.thinking &&
+        old.activity != CompanionActivity.thinking) {
+      _asked = old.activity == CompanionActivity.speaking
+          ? 0
+          : old.entries.length;
     }
     // Her ball is the full log's alone: a finger still on it moves her no more.
     if (!_full || widget.onOrbFrame == null) _framing = _frameMoving = false;
@@ -368,7 +396,10 @@ class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMix
   // ── Where the water stands ─────────────────────────────────────────────
 
   /// Her ball is in the bar while the person reads back or types: the lines get its room.
-  bool get _folded => _afloat && !_framing && (_up || MediaQuery.viewInsetsOf(context).bottom > 80);
+  bool get _folded =>
+      _afloat &&
+      !_framing &&
+      (_up || MediaQuery.viewInsetsOf(context).bottom > 80);
 
   bool get _risen => _full && _rise.value > 0.97 && _level.value > 0.97;
 
@@ -380,7 +411,8 @@ class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMix
     final carry = widget.onCarry, place = _place;
     if (carry == null || place == null) return;
     // Her stage is not under the log: it can't be told while this is being built.
-    if (WidgetsBinding.instance.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+    if (WidgetsBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _carry();
       });
@@ -403,7 +435,11 @@ class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMix
     if (AppMotion.reduced(context)) {
       motion.value = to;
     } else if (_heading[motion] != to) {
-      motion.animateTo(to, duration: CompanionStageEase.duration, curve: const CompanionStageEase());
+      motion.animateTo(
+        to,
+        duration: CompanionStageEase.duration,
+        curve: const CompanionStageEase(),
+      );
     }
     _heading[motion] = to;
   }
@@ -420,7 +456,8 @@ class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMix
       setState(() {});
     }
     final away = offset > (_left == null ? 160 : 24);
-    if (away != (_left != null)) setState(() => _left = away ? _rows.lastOrNull : null);
+    if (away != (_left != null))
+      setState(() => _left = away ? _rows.lastOrNull : null);
   }
 
   void _toLatest() {
@@ -430,7 +467,11 @@ class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMix
     // From far up it comes in from just above, not through everything between.
     if (_scroll.offset > far) _scroll.jumpTo(far);
     final time = AppMotion.of(context, AppMotion.emphasized);
-    time == Duration.zero ? _scroll.jumpTo(0) : unawaited(_scroll.animateTo(0, duration: time, curve: AppMotion.glide));
+    time == Duration.zero
+        ? _scroll.jumpTo(0)
+        : unawaited(
+            _scroll.animateTo(0, duration: time, curve: AppMotion.glide),
+          );
   }
 
   // ── Page or talk ───────────────────────────────────────────────────────
@@ -438,8 +479,11 @@ class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMix
   Future<void> _reset() async {
     if (_setting) return;
     _setting = true;
-    final still = AppMotion.reduced(context) || !TickerMode.valuesOf(context).enabled;
-    await (still ? Future<void>.value() : _set.animateTo(0, duration: AppMotion.press));
+    final still =
+        AppMotion.reduced(context) || !TickerMode.valuesOf(context).enabled;
+    await (still
+        ? Future<void>.value()
+        : _set.animateTo(0, duration: AppMotion.press));
     while (mounted && widget.bubbles != _bubbles) {
       final reading = _reading();
       setState(() => _bubbles = widget.bubbles);
@@ -447,28 +491,47 @@ class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMix
     }
     _setting = false;
     if (!mounted) return;
-    still ? _set.value = 1 : unawaited(_set.animateTo(1, duration: AppMotion.standard, curve: AppMotion.enter));
+    still
+        ? _set.value = 1
+        : unawaited(
+            _set.animateTo(
+              1,
+              duration: AppMotion.standard,
+              curve: AppMotion.enter,
+            ),
+          );
   }
 
   RenderSliverMultiBoxAdaptor? get _lines {
     RenderSliverMultiBoxAdaptor? found;
-    void look(RenderObject object) =>
-        object is RenderSliverMultiBoxAdaptor ? found ??= object : object.visitChildren(look);
-    if (_listKey.currentContext?.findRenderObject() case final list?) look(list);
+    void look(RenderObject object) => object is RenderSliverMultiBoxAdaptor
+        ? found ??= object
+        : object.visitChildren(look);
+    if (_listKey.currentContext?.findRenderObject() case final list?)
+      look(list);
     return found;
   }
 
   /// From the list's start to the middle of what is in sight.
-  double get _middle => _scroll.offset + _scroll.position.viewportDimension / 2 - widget.bottomInset;
+  double get _middle =>
+      _scroll.offset +
+      _scroll.position.viewportDimension / 2 -
+      widget.bottomInset;
 
   /// Which line is in the middle of what is in sight, and how far into it that is; null at the
   /// newest, which stays in sight by itself.
   (int, double)? _reading() {
     final lines = _lines;
-    if (lines == null || !_scroll.hasClients || _scroll.offset < 24) return null;
-    for (var line = lines.firstChild; line != null; line = lines.childAfter(line)) {
+    if (lines == null || !_scroll.hasClients || _scroll.offset < 24)
+      return null;
+    for (
+      var line = lines.firstChild;
+      line != null;
+      line = lines.childAfter(line)
+    ) {
       final into = _middle - lines.childScrollOffset(line)!;
-      if (into < line.size.height) return (lines.indexOf(line), (into / line.size.height).clamp(0, 1));
+      if (into < line.size.height)
+        return (lines.indexOf(line), (into / line.size.height).clamp(0, 1));
     }
     return null;
   }
@@ -487,9 +550,16 @@ class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMix
         line = lines.childAfter(line);
       }
       final to = line == null
-          ? (lines.childScrollOffset(last)! + last.size.height) / (lines.indexOf(last) + 1) * index
+          ? (lines.childScrollOffset(last)! + last.size.height) /
+                (lines.indexOf(last) + 1) *
+                index
           : lines.childScrollOffset(line)! + line.size.height * into;
-      _scroll.jumpTo((_scroll.offset + to - _middle).clamp(0, _scroll.position.maxScrollExtent));
+      _scroll.jumpTo(
+        (_scroll.offset + to - _middle).clamp(
+          0,
+          _scroll.position.maxScrollExtent,
+        ),
+      );
       if (line != null) return;
     }
   }
@@ -529,7 +599,8 @@ class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMix
   void _frameEnd() {
     if (!_frameMoving) return;
     _frameMoving = false;
-    if (_frameLast != _frameFrom) widget.onOrbFrame?.call(_frameLast, settled: true);
+    if (_frameLast != _frameFrom)
+      widget.onOrbFrame?.call(_frameLast, settled: true);
   }
 
   /// Taken from the finger (the system's): back where she was before it.
@@ -585,7 +656,10 @@ class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMix
   /// Near the top (the end of a reversed list): fetch what came before.
   bool _onScroll(ScrollNotification notification) {
     // The history's own scrolling, not a wide formula's or table's inside it.
-    if (notification.depth == 0 && !_stalled && notification.metrics.extentAfter < 240) unawaited(_load());
+    if (notification.depth == 0 &&
+        !_stalled &&
+        notification.metrics.extentAfter < 240)
+      unawaited(_load());
     return false;
   }
 
@@ -593,7 +667,9 @@ class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMix
   /// One with nothing to show yet has no list at all: fetch on.
   void _fillUp() {
     if (!mounted || _stalled || _narrowed) return;
-    if (_shown.isEmpty || (_scroll.hasClients && _scroll.position.extentAfter < 240)) unawaited(_load());
+    if (_shown.isEmpty ||
+        (_scroll.hasClients && _scroll.position.extentAfter < 240))
+      unawaited(_load());
   }
 
   // ── What of it shows ───────────────────────────────────────────────────
@@ -609,7 +685,8 @@ class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMix
   /// its own (a rare match would otherwise fetch the whole conversation).
   /// Only in the full log, where they can be seen and changed; the half log
   /// shows everything, and they are back when it opens up again.
-  bool get _narrowed => _full && (_filter != CompanionLogFilter.all || _query.trim().isNotEmpty);
+  bool get _narrowed =>
+      _full && (_filter != CompanionLogFilter.all || _query.trim().isNotEmpty);
 
   bool _visibleUnderProcessToggle(CompanionLogEntry entry) {
     if (widget.showProcess) return true;
@@ -649,7 +726,8 @@ class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMix
     final tool = entry.toolEntry;
     if (tool == null) return false;
     if (tool.verb.toLowerCase().contains(query)) return true;
-    if (tool.resolvedRoomTitle?.toLowerCase().contains(query) ?? false) return true;
+    if (tool.resolvedRoomTitle?.toLowerCase().contains(query) ?? false)
+      return true;
     if (tool.errorText?.toLowerCase().contains(query) ?? false) return true;
     return false;
   }
@@ -659,7 +737,8 @@ class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMix
       !_veil &&
       !_narrowed &&
       widget.activity == CompanionActivity.thinking &&
-      (last?.speaker == CompanionLogSpeaker.you || widget.entries.length > _asked) &&
+      (last?.speaker == CompanionLogSpeaker.you ||
+          widget.entries.length > _asked) &&
       !(last != null && last.streaming) &&
       !(widget.showProcess && (last?.toolEntry?.isRunning ?? false));
 
@@ -687,7 +766,10 @@ class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMix
     }
     final spoke = left.entry == null && rows[at].entry != null ? 1 : 0;
     return (
-      [...rows.take(at), rows[at].steps == null ? rows[at].holding(left.entry) : rows[at]],
+      [
+        ...rows.take(at),
+        rows[at].steps == null ? rows[at].holding(left.entry) : rows[at],
+      ],
       rows.skip(at + 1).where((row) => row.told).length + spoke,
     );
   }
@@ -714,10 +796,15 @@ class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMix
     _knownAs = shownAs;
     if (fresh.isEmpty) return;
     _fresh = fresh;
-    final said = rows.any((row) => fresh.contains(row.key) && (row.yours || row.entry?.streaming == true));
+    final said = rows.any(
+      (row) =>
+          fresh.contains(row.key) &&
+          (row.yours || row.entry?.streaming == true),
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _fresh = const {};
-      if (said && mounted && !AppMotion.reduced(context)) unawaited(_ripple.forward(from: 0));
+      if (said && mounted && !AppMotion.reduced(context))
+        unawaited(_ripple.forward(from: 0));
     });
   }
 
@@ -742,7 +829,11 @@ class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMix
 
   // ── The lines ──────────────────────────────────────────────────────────
 
-  Widget _list(BuildContext context, List<CompanionLogRow> rows, {required EdgeInsets padding}) {
+  Widget _list(
+    BuildContext context,
+    List<CompanionLogRow> rows, {
+    required EdgeInsets padding,
+  }) {
     final l10n = context.l10n;
     final narrowed = _narrowed;
     final older = widget.onLoadOlder != null || widget.loadingOlder;
@@ -764,12 +855,19 @@ class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMix
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        narrowed ? l10n.companionLogNoMatch : l10n.companionLogEmpty,
+                        narrowed
+                            ? l10n.companionLogNoMatch
+                            : l10n.companionLogEmpty,
                         textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.bodyMedium
-                            ?.copyWith(color: DshColors.of(context).textTertiary),
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: DshColors.of(context).textTertiary,
+                        ),
                       ),
-                      if (older) TextButton(onPressed: _retry, child: Text(l10n.companionLogOlder)),
+                      if (older)
+                        TextButton(
+                          onPressed: _retry,
+                          child: Text(l10n.companionLogOlder),
+                        ),
                     ],
                   ),
                 ),
@@ -783,7 +881,9 @@ class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMix
       padding: padding,
       itemCount: rows.length + (older ? 1 : 0),
       findChildIndexCallback: (key) {
-        final at = rows.indexWhere((row) => row.key == (key as ValueKey<Object>).value);
+        final at = rows.indexWhere(
+          (row) => row.key == (key as ValueKey<Object>).value,
+        );
         return at < 0 ? null : rows.length - 1 - at;
       },
       itemBuilder: (context, index) {
@@ -792,7 +892,10 @@ class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMix
             padding: const EdgeInsets.symmetric(vertical: 14),
             child: Center(
               child: byTap && !widget.loadingOlder
-                  ? TextButton(onPressed: _retry, child: Text(l10n.companionLogOlder))
+                  ? TextButton(
+                      onPressed: _retry,
+                      child: Text(l10n.companionLogOlder),
+                    )
                   : const CompanionPondering(),
             ),
           );
@@ -800,7 +903,10 @@ class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMix
         return _row(rows[rows.length - 1 - index]);
       },
     );
-    return NotificationListener<ScrollNotification>(onNotification: older && !narrowed ? _onScroll : null, child: list);
+    return NotificationListener<ScrollNotification>(
+      onNotification: older && !narrowed ? _onScroll : null,
+      child: list,
+    );
   }
 
   Widget _row(CompanionLogRow row) {
@@ -819,11 +925,25 @@ class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMix
     final entry = row.entry;
     // Plain talk, all said: nothing but these can change how it looks. A time over it is today's
     // or yesterday's by when it is drawn.
-    final made = entry == null || entry.streaming || entry.rich || row.stamp != null || !row.said
+    final made =
+        entry == null ||
+            entry.streaming ||
+            entry.rich ||
+            row.stamp != null ||
+            !row.said
         ? null
-        : (entry, entry.screen, row.gap, row.follows, row.followed, fresh, _bubbles);
+        : (
+            entry,
+            entry.screen,
+            row.gap,
+            row.follows,
+            row.followed,
+            fresh,
+            _bubbles,
+          );
     if (made != null) {
-      if (_drawn[row.key] case (final before, final drawn) when before == made) return drawn;
+      if (_drawn[row.key] case (final before, final drawn) when before == made)
+        return drawn;
     }
     final drawn = CompanionArrive(
       key: key,
@@ -840,7 +960,11 @@ class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMix
         mainAxisSize: MainAxisSize.min,
         children: [
           if (row.stamp case final at?)
-            CompanionLogTime(at: at, newDay: row.newDay, first: row.key == _rows.first.key)
+            CompanionLogTime(
+              at: at,
+              newDay: row.newDay,
+              first: row.key == _rows.first.key,
+            )
           else
             SizedBox(height: row.gap),
           _body(row),
@@ -860,7 +984,9 @@ class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMix
         child: CompanionLogSteps(
           steps: steps,
           open: open,
-          onToggle: () => setState(() => open ? _opened.remove(steps.first) : _opened.add(steps.first)),
+          onToggle: () => setState(
+            () => open ? _opened.remove(steps.first) : _opened.add(steps.first),
+          ),
           scope: widget.richScope,
         ),
       );
@@ -871,11 +997,20 @@ class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMix
         return Semantics(
           label: '${context.l10n.companionLogYou}：${entry!.text}',
           excludeSemantics: true,
-          child: CompanionYourWords(text: entry.text, follows: row.follows, followed: row.followed),
+          child: CompanionYourWords(
+            text: entry.text,
+            follows: row.follows,
+            followed: row.followed,
+          ),
         );
       case null || CompanionLogSpeaker.her:
         final words = _bubbles
-            ? CompanionHerTalk(entry: entry, scope: widget.richScope, follows: row.follows, followed: row.followed)
+            ? CompanionHerTalk(
+                entry: entry,
+                scope: widget.richScope,
+                follows: row.follows,
+                followed: row.followed,
+              )
             : CompanionHerWords(entry: entry, scope: widget.richScope);
         return Semantics(
           label: entry == null
@@ -883,7 +1018,10 @@ class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMix
               : '${entry.who ?? widget.name}：${entry.text}',
           excludeSemantics: !(entry?.rich ?? false),
           child: entry != null && entry.screen && !row.follows
-              ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [const CompanionScreenMark(), words])
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [const CompanionScreenMark(), words],
+                )
               : words,
         );
       case CompanionLogSpeaker.files:
@@ -893,7 +1031,9 @@ class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMix
           room: entry!.text,
           onAskCompanion: widget.onAskCompanion == null
               ? null
-              : (room) => widget.onAskCompanion!(context.l10n.companionHiveAskStatusPrompt(room.view.title)),
+              : (room) => widget.onAskCompanion!(
+                  context.l10n.companionHiveAskStatusPrompt(room.view.title),
+                ),
         );
       case CompanionLogSpeaker.narration || CompanionLogSpeaker.thinking:
         // With what she does put away, only the pictures it brought are left of it.
@@ -914,9 +1054,11 @@ class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMix
     final tools = <CompanionToolEntry, CompanionLogEntry>{};
     for (final step in row.steps!) {
       if (step.speaker == CompanionLogSpeaker.thinking) {
-        if (step.text.trim() case final text when text.isNotEmpty) thoughts.add(text);
+        if (step.text.trim() case final text when text.isNotEmpty)
+          thoughts.add(text);
         thinking = thinking || step.streaming;
-        if (step.duration case final took?) thought = (thought ?? Duration.zero) + took;
+        if (step.duration case final took?)
+          thought = (thought ?? Duration.zero) + took;
       } else {
         tools[step.toolEntry!] = step;
       }
@@ -925,7 +1067,9 @@ class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMix
     return CompanionLogAside(
       padding: const EdgeInsets.fromLTRB(12, 2, 13, 2),
       child: CompanionProcessCard(
-        key: ValueKey('companion-log-process-${first.toolEntry?.id ?? first.messageId ?? row.key}'),
+        key: ValueKey(
+          'companion-log-process-${first.toolEntry?.id ?? first.messageId ?? row.key}',
+        ),
         thinkingText: thoughts.isEmpty ? null : thoughts.join('\n\n'),
         thinkingStreaming: thinking,
         thinkingDuration: thought,
@@ -933,7 +1077,8 @@ class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMix
         onOpenRoom: _openRoom,
         expandedImagesBuilder: (tool) {
           final step = tools[tool];
-          if (step == null || step.tool == null || !step.tool!.hasImages) return null;
+          if (step == null || step.tool == null || !step.tool!.hasImages)
+            return null;
           final images = ToolImages(view: step.tool!);
           return widget.richScope?.call(step, images) ?? images;
         },
@@ -955,7 +1100,11 @@ class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMix
       child: Stack(
         fit: StackFit.expand,
         children: [
-          if (blur) BackdropFilter(filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18), child: const SizedBox.expand()),
+          if (blur)
+            BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+              child: const SizedBox.expand(),
+            ),
           DecoratedBox(
             decoration: BoxDecoration(
               gradient: LinearGradient(
@@ -964,8 +1113,12 @@ class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMix
                 colors:
                     widget.scrim ??
                     [
-                      surfaces.backdropTop.withValues(alpha: blur ? 0.86 : 0.96),
-                      surfaces.backdropBottom.withValues(alpha: blur ? 0.94 : 0.99),
+                      surfaces.backdropTop.withValues(
+                        alpha: blur ? 0.86 : 0.96,
+                      ),
+                      surfaces.backdropBottom.withValues(
+                        alpha: blur ? 0.94 : 0.99,
+                      ),
                     ],
               ),
             ),
@@ -974,7 +1127,12 @@ class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMix
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Padding(
-                padding: EdgeInsets.fromLTRB(28, padding.top + 8, companionEdge, 4),
+                padding: EdgeInsets.fromLTRB(
+                  28,
+                  padding.top + 8,
+                  companionEdge,
+                  4,
+                ),
                 child: Row(
                   spacing: 6,
                   children: [
@@ -983,7 +1141,9 @@ class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMix
                         header: true,
                         child: Text(
                           l10n.companionLogTitle,
-                          style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                     ),
@@ -998,7 +1158,8 @@ class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMix
                       ),
                     CompanionKey(
                       icon: AppIcons.close,
-                      label: MaterialLocalizations.of(context).closeButtonTooltip,
+                      label: MaterialLocalizations.of(context)
+                          .closeButtonTooltip,
                       onTap: widget.onClose,
                     ),
                   ],
@@ -1012,9 +1173,22 @@ class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMix
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
                     stops: [0, 0.06, 1],
-                    colors: [Color(0x00FFFFFF), Color(0xFFFFFFFF), Color(0xFFFFFFFF)],
+                    colors: [
+                      Color(0x00FFFFFF),
+                      Color(0xFFFFFFFF),
+                      Color(0xFFFFFFFF),
+                    ],
                   ).createShader(rect),
-                  child: _list(context, rows, padding: EdgeInsets.fromLTRB(28, 20, 28, padding.bottom + 28)),
+                  child: _list(
+                    context,
+                    rows,
+                    padding: EdgeInsets.fromLTRB(
+                      28,
+                      20,
+                      28,
+                      padding.bottom + 28,
+                    ),
+                  ),
                 ),
               ),
             ],
@@ -1046,10 +1220,20 @@ class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMix
             // Gone before the first words come up through where it was.
             switchOutCurve: Curves.easeInCubic,
             transitionBuilder: companionFade,
-            layoutBuilder: (current, previous) => Stack(fit: StackFit.expand, children: [...previous, ?current]),
+            layoutBuilder: (current, previous) =>
+                Stack(fit: StackFit.expand, children: [...previous, ?current]),
             child: KeyedSubtree(
               key: ValueKey(rows.isEmpty),
-              child: _list(context, rows, padding: EdgeInsets.fromLTRB(edge, 14, edge, widget.bottomInset + 16)),
+              child: _list(
+                context,
+                rows,
+                padding: EdgeInsets.fromLTRB(
+                  edge,
+                  14,
+                  edge,
+                  widget.bottomInset + 16,
+                ),
+              ),
             ),
           ),
         ),
@@ -1066,8 +1250,11 @@ class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMix
           safeTop: media.padding.top,
           halfTop: widget.halfTop,
           bottomInset: widget.bottomInset,
-          leftKeys: leftKeys == 0 ? companionLogEdge : companionEdge + leftKeys * keyWidth + 4,
-          rightKeys: companionEdge + (widget.onOpenHive == null ? 2 : 3) * keyWidth,
+          leftKeys: leftKeys == 0
+              ? companionLogEdge
+              : companionEdge + leftKeys * keyWidth + 4,
+          rightKeys:
+              companionEdge + (widget.onOpenHive == null ? 2 : 3) * keyWidth,
           nameHeight: nameHeight,
           level: _level.value,
           fold: fold ?? _fold.value,
@@ -1079,7 +1266,8 @@ class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMix
         final header = _header(context, keyWidth);
         return Listener(
           // Where a lone finger came down, for moving her from there.
-          onPointerDown: (event) => _frameDown = _frameFingers++ == 0 ? event.position : null,
+          onPointerDown: (event) =>
+              _frameDown = _frameFingers++ == 0 ? event.position : null,
           onPointerUp: (_) => _frameFingers = max(0, _frameFingers - 1),
           // Before the gestures hear of it (they end a move the same way a
           // lift does): a finger the system takes doesn't keep her move.
@@ -1100,13 +1288,21 @@ class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMix
                     right: 0,
                     top: _full ? 0 : place.surface,
                     bottom: 0,
-                    child: const Listener(behavior: HitTestBehavior.opaque, child: SizedBox.expand()),
+                    child: const Listener(
+                      behavior: HitTestBehavior.opaque,
+                      child: SizedBox.expand(),
+                    ),
                   ),
                   IgnorePointer(
                     child: RepaintBoundary(
                       child: CustomPaint(
                         painter: CompanionLogWaterPainter(
-                          motion: Listenable.merge([_level, _fold, rise, _ripple]),
+                          motion: Listenable.merge([
+                            _level,
+                            _fold,
+                            rise,
+                            _ripple,
+                          ]),
                           place: at,
                           ripple: _ripple,
                           colors: colors,
@@ -1135,7 +1331,10 @@ class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMix
                                   top: 0,
                                   height: 30,
                                   child: CompanionLogVeil(
-                                    color: colors.at(place.list - place.surface, size.height - place.surface),
+                                    color: colors.at(
+                                      place.list - place.surface,
+                                      size.height - place.surface,
+                                    ),
                                   ),
                                 ),
                                 Positioned(
@@ -1148,7 +1347,9 @@ class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMix
                                   child: CompanionLogVeil(
                                     color: colors.deep,
                                     up: true,
-                                    solid: max(0, widget.bottomInset - 20) / (widget.bottomInset + 14),
+                                    solid:
+                                        max(0, widget.bottomInset - 20) /
+                                        (widget.bottomInset + 14),
                                   ),
                                 ),
                               ],
@@ -1156,7 +1357,11 @@ class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMix
                                 left: 0,
                                 right: 0,
                                 bottom: widget.bottomInset + 6,
-                                child: _Latest(shown: _left != null, waiting: waiting, onTap: _toLatest),
+                                child: _Latest(
+                                  shown: _left != null,
+                                  waiting: waiting,
+                                  onTap: _toLatest,
+                                ),
                               ),
                             ],
                           ),
@@ -1170,7 +1375,8 @@ class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMix
                       right: 0,
                       top: place.surface,
                       child: Opacity(
-                        opacity: (1 - place.level) * CompanionTide.out(place.rise),
+                        opacity:
+                            (1 - place.level) * CompanionTide.out(place.rise),
                         child: IgnorePointer(
                           ignoring: _full,
                           child: CompanionLogGrip(
@@ -1189,8 +1395,13 @@ class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMix
                       height: place.head,
                       child: Opacity(
                         // Once her top bar has gone.
-                        opacity: CompanionTide.out(min(place.level, place.rise)),
-                        child: IgnorePointer(ignoring: !_full, child: header(place)),
+                        opacity: CompanionTide.out(
+                          min(place.level, place.rise),
+                        ),
+                        child: IgnorePointer(
+                          ignoring: !_full,
+                          child: header(place),
+                        ),
                       ),
                     ),
                 ],
@@ -1215,7 +1426,10 @@ class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMix
   }
 
   /// The full log's top: its keys, her ball, her name and what she's doing.
-  Widget Function(CompanionLogPlace place) _header(BuildContext context, double keyWidth) {
+  Widget Function(CompanionLogPlace place) _header(
+    BuildContext context,
+    double keyWidth,
+  ) {
     final l10n = context.l10n;
     final media = MediaQuery.of(context);
     final keys = Positioned(
@@ -1232,10 +1446,19 @@ class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMix
               width: keyWidth,
             ),
           if (widget.onOpenChat case final open?)
-            CompanionKey(icon: AppIcons.conversations, label: l10n.companionLogOpenChat, onTap: open, width: keyWidth),
+            CompanionKey(
+              icon: AppIcons.conversations,
+              label: l10n.companionLogOpenChat,
+              onTap: open,
+              width: keyWidth,
+            ),
           const Spacer(),
           if (widget.onOpenHive case final open?)
-            CompanionHiveKey(onTap: open, autoApprove: widget.hiveAutoApprove, width: keyWidth),
+            CompanionHiveKey(
+              onTap: open,
+              autoApprove: widget.hiveAutoApprove,
+              width: keyWidth,
+            ),
           CompanionKey(
             icon: AppIcons.search,
             label: l10n.companionLogSearch,
@@ -1252,7 +1475,9 @@ class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMix
           ),
           CompanionKey(
             icon: AppIcons.keyDown,
-            label: widget.onShrink == null ? l10n.companionLogCollapse : l10n.companionLogHalf,
+            label: widget.onShrink == null
+                ? l10n.companionLogCollapse
+                : l10n.companionLogHalf,
             width: keyWidth,
             onTap: () {
               _frameEnd();
@@ -1266,7 +1491,9 @@ class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMix
       header: true,
       child: CompanionHerName(
         name: widget.name,
-        doing: widget.activity == null ? null : companionActivityLabel(context, widget.activity!),
+        doing: widget.activity == null
+            ? null
+            : companionActivityLabel(context, widget.activity!),
       ),
     );
     // Her ball: a double tap on her and she comes back out into her room; a long press and she
@@ -1286,7 +1513,9 @@ class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMix
                 _frameDown = null;
                 _frameStart(details.globalPosition);
               },
-        onLongPressMoveUpdate: widget.onOrbFrame == null ? null : (details) => _frameTo(details.globalPosition, 1),
+        onLongPressMoveUpdate: widget.onOrbFrame == null
+            ? null
+            : (details) => _frameTo(details.globalPosition, 1),
         onLongPressEnd: widget.onOrbFrame == null ? null : (_) => _frameEnd(),
         onLongPressCancel: widget.onOrbFrame == null ? null : _frameCancel,
         child: FittedBox(
@@ -1300,18 +1529,30 @@ class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMix
     // same stretch moves her: a finger to move her, two to grow or shrink her, from the first
     // few pixels (a drag's usual slop would leave her behind the finger).
     return (place) => MediaQuery(
-      data: _framing ? media.copyWith(gestureSettings: const DeviceGestureSettings(touchSlop: 6)) : media,
+      data: _framing
+          ? media.copyWith(
+              gestureSettings: const DeviceGestureSettings(touchSlop: 6),
+            )
+          : media,
       child: GestureDetector(
         behavior: HitTestBehavior.translucent,
         onVerticalDragStart: pulls ? (_) => _pull = 0 : null,
-        onVerticalDragUpdate: pulls ? (details) => _pull += details.delta.dy : null,
+        onVerticalDragUpdate: pulls
+            ? (details) => _pull += details.delta.dy
+            : null,
         onVerticalDragEnd: pulls
             ? (details) {
-                if (_pull > 40 || (details.primaryVelocity ?? 0) > 400) widget.onShrink!();
+                if (_pull > 40 || (details.primaryVelocity ?? 0) > 400)
+                  widget.onShrink!();
               }
             : null,
-        onScaleStart: _framing ? (details) => _frameStart(details.focalPoint, fingers: details.pointerCount) : null,
-        onScaleUpdate: _framing ? (details) => _frameTo(details.focalPoint, details.scale) : null,
+        onScaleStart: _framing
+            ? (details) =>
+                  _frameStart(details.focalPoint, fingers: details.pointerCount)
+            : null,
+        onScaleUpdate: _framing
+            ? (details) => _frameTo(details.focalPoint, details.scale)
+            : null,
         onScaleEnd: _framing ? (_) => _frameEnd() : null,
         child: Stack(
           clipBehavior: Clip.none,
@@ -1319,14 +1560,25 @@ class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMix
             keys,
             Positioned.fromRect(
               rect: place.bubble,
-              child: Opacity(opacity: ((120 - place.bubble.width / 2) / 70).clamp(0, 1), child: ball),
+              child: Opacity(
+                opacity: ((120 - place.bubble.width / 2) / 70).clamp(0, 1),
+                child: ball,
+              ),
             ),
             Positioned.fromRect(
               rect: place.name,
               child: Align(
-                alignment: Alignment.lerp(Alignment.center, Alignment.centerLeft, place.aside)!,
+                alignment: Alignment.lerp(
+                  Alignment.center,
+                  Alignment.centerLeft,
+                  place.aside,
+                )!,
                 // It would stand across her until the glass has closed above it.
-                child: Opacity(opacity: (1 - (place.bubble.width / 2 - place.radius) / 24).clamp(0, 1), child: name),
+                child: Opacity(
+                  opacity: (1 - (place.bubble.width / 2 - place.radius) / 24)
+                      .clamp(0, 1),
+                  child: name,
+                ),
               ),
             ),
           ],
@@ -1336,8 +1588,10 @@ class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMix
   }
 
   /// Under the bar while it is wanted: finding something said, or moving her in her ball.
-  Widget _panel(BuildContext context) =>
-      ExpandReveal(open: _full && (_searching || _framing), child: _framing ? _frameBar(context) : _searchBar(context));
+  Widget _panel(BuildContext context) => ExpandReveal(
+    open: _full && (_searching || _framing),
+    child: _framing ? _frameBar(context) : _searchBar(context),
+  );
 
   /// While she's being moved in her ball: how, putting her back, and done.
   Widget _frameBar(BuildContext context) {
@@ -1352,11 +1606,20 @@ class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMix
               l10n.companionOrbFrameHint,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(color: DshColors.of(context).textTertiary),
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: DshColors.of(context).textTertiary),
             ),
           ),
-          _Chip(label: l10n.companionOrbFrameReset, selected: false, onTap: _resetFrame),
-          _Chip(label: l10n.companionOrbFrameDone, selected: true, onTap: _stopFraming),
+          _Chip(
+            label: l10n.companionOrbFrameReset,
+            selected: false,
+            onTap: _resetFrame,
+          ),
+          _Chip(
+            label: l10n.companionOrbFrameDone,
+            selected: true,
+            onTap: _stopFraming,
+          ),
         ],
       ),
     );
@@ -1372,7 +1635,10 @@ class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMix
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
           child: DecoratedBox(
-            decoration: ShapeDecoration(color: scheme.onSurface.withValues(alpha: 0.06), shape: const StadiumBorder()),
+            decoration: ShapeDecoration(
+              color: scheme.onSurface.withValues(alpha: 0.06),
+              shape: const StadiumBorder(),
+            ),
             child: SizedBox(
               height: 40,
               child: Row(
@@ -1388,7 +1654,9 @@ class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMix
                       style: theme.textTheme.bodyMedium,
                       decoration: InputDecoration.collapsed(
                         hintText: l10n.companionLogSearch,
-                        hintStyle: theme.textTheme.bodyMedium?.copyWith(color: colors.textTertiary),
+                        hintStyle: theme.textTheme.bodyMedium?.copyWith(
+                          color: colors.textTertiary,
+                        ),
                       ),
                       onChanged: (value) => setState(() => _query = value),
                     ),
@@ -1436,7 +1704,13 @@ class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMix
 }
 
 class _Chip extends StatelessWidget {
-  const _Chip({super.key, required this.label, required this.selected, required this.onTap, this.icon});
+  const _Chip({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.icon,
+  });
 
   final String label;
   final IconData? icon;
@@ -1489,7 +1763,11 @@ class _Chip extends StatelessWidget {
 /// Back down to the newest, once the person has read far enough up; it says how many new things
 /// were said since.
 class _Latest extends StatelessWidget {
-  const _Latest({required this.shown, required this.waiting, required this.onTap});
+  const _Latest({
+    required this.shown,
+    required this.waiting,
+    required this.onTap,
+  });
 
   final bool shown;
   final int waiting;
@@ -1517,7 +1795,9 @@ class _Latest extends StatelessWidget {
                 // Words go by under it, on a colour of their own: it stands clear of both.
                 decoration: ShapeDecoration(
                   shape: const StadiumBorder(),
-                  color: dark ? companionNight(theme.colorScheme.primary, 0.42) : Colors.white,
+                  color: dark
+                      ? companionNight(theme.colorScheme.primary, 0.42)
+                      : Colors.white,
                   shadows: [
                     BoxShadow(
                       color: Colors.black.withValues(alpha: dark ? 0.34 : 0.13),
@@ -1529,7 +1809,9 @@ class _Latest extends StatelessWidget {
                 child: SizedBox(
                   height: 34,
                   child: Padding(
-                    padding: EdgeInsets.symmetric(horizontal: waiting > 0 ? 12 : 8),
+                    padding: EdgeInsets.symmetric(
+                      horizontal: waiting > 0 ? 12 : 8,
+                    ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       spacing: 6,
@@ -1539,12 +1821,18 @@ class _Latest extends StatelessWidget {
                             waiting,
                             style: AppType.tabular(
                               theme.textTheme.labelLarge!.copyWith(
-                                color: dark ? theme.colorScheme.onSurface : theme.colorScheme.primary,
+                                color: dark
+                                    ? theme.colorScheme.onSurface
+                                    : theme.colorScheme.primary,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
                           ),
-                        Icon(AppIcons.scrollToBottom, size: 18, color: theme.colorScheme.onSurface),
+                        Icon(
+                          AppIcons.scrollToBottom,
+                          size: 18,
+                          color: theme.colorScheme.onSurface,
+                        ),
                       ],
                     ),
                   ),
@@ -1572,7 +1860,10 @@ class CompanionLogTransition extends StatelessWidget {
     transitionBuilder: (child, animation) => FadeTransition(
       opacity: animation,
       child: SlideTransition(
-        position: Tween(begin: const Offset(0, 0.025), end: Offset.zero).animate(animation),
+        position: Tween(
+          begin: const Offset(0, 0.025),
+          end: Offset.zero,
+        ).animate(animation),
         child: child,
       ),
     ),
