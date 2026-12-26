@@ -16,6 +16,7 @@ import 'agent/agent_cards.dart';
 import 'agent/agent_images.dart';
 import 'chat_list.dart' show ChatRowList, StatusBarTop, replyStampOf;
 import 'chat_rows.dart';
+import 'render/markdown_image.dart';
 import 'widgets/approval_card.dart';
 import 'widgets/assistant_message.dart';
 import 'widgets/attachments.dart' show HeldPicture, SentAttachments;
@@ -60,6 +61,7 @@ class AgentChatList extends ConsumerStatefulWidget {
     this.bottomPadding = 0,
     this.scrolledUnder,
     this.sessionId,
+    this.cwd,
     this.backend = 'dsh',
   });
 
@@ -116,6 +118,9 @@ class AgentChatList extends ConsumerStatefulWidget {
 
   /// Canonical `ext:<backend>:<sessionId>` scope for native message menus and fences.
   final String? sessionId;
+
+  /// Also available from the session header when the transcript has no cwd.
+  final String? cwd;
 
   /// Active external agent backend id (`claude`, `codex`, `acp:agy`, …).
   final String backend;
@@ -322,7 +327,7 @@ class _AgentChatListState extends ConsumerState<AgentChatList> {
 
   Widget _reply(AssistantChatItem item, {required bool showActions, TurnTrace? footnote}) {
     final stamp = replyStampOf(item);
-    return _AgentReplyScope(
+    final reply = _AgentReplyScope(
       sessionId: widget.sessionId,
       messageId: item.id,
       backend: widget.backend,
@@ -343,6 +348,15 @@ class _AgentChatListState extends ConsumerState<AgentChatList> {
         onTap: stamp == null ? null : () => _toggleStamp(item.key),
         stamp: stamp == null ? null : MessageStampLine(id: item.key, open: _stamp, label: stamp),
       ),
+    );
+    final id = widget.sessionId;
+    // Detached lanes have no file scope and must not borrow the focused DSH chat.
+    if (id == null || id.isEmpty) return reply;
+    return MarkdownImageScope(
+      sessionId: id,
+      backend: widget.backend,
+      baseDir: widget.cwd ?? widget.transcript?.cwd,
+      child: reply,
     );
   }
 

@@ -2,7 +2,7 @@
 // lifetime owns the lazy hub shared by Remote, HTTP and WebSocket observers.
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import { AgentError, AgentHub } from './hub.js';
 import { agentFailure, agentString, createAgentCommands, runAgentCommand } from './commands.js';
 import { takeFrames, watchFrames } from './link.js';
@@ -125,7 +125,17 @@ export function mountAgentHost(ctx, { hub: injected, skips, getPluginMcpServers,
     return hub;
   };
   const dsh = mountDshPeer(ctx, { getPeers: () => getHub().peers, peerDefaults: () => getHub().peerDefaults, wanted: () => anyAgentInstalled(dataRoot), skips });
-  ctx.provide(SERVICE, createAgentRemote(ctx, { getHub }));
+  const remote = createAgentRemote(ctx, { getHub });
+  // Host-only lookup for workspaceFiles. Backend and session IDs may both
+  // contain colons, so never split the address or trust a client-supplied cwd.
+  remote.workspaceRoot = id => {
+    if (!hub || disposed) return;
+    const matches = hub.liveSessions().filter(s => `ext:${s.backendId}:${s.sessionId}` === id);
+    if (matches.length !== 1) return;
+    const { cwd, status } = matches[0];
+    if (status !== 'disposed' && cwd && isAbsolute(cwd)) return cwd;
+  };
+  ctx.provide(SERVICE, remote);
   ctx.inject(['typert'], registryCtx => { registryCtx.get('typert').register(AGENT_REMOTE_METADATA); });
   ctx.effect(() => async () => {
     disposed = true;

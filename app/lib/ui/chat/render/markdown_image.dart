@@ -81,7 +81,7 @@ class UnsupportedImageSource extends ImageSource {
 }
 
 /// Classifies a Markdown image destination.
-ImageSource imageSourceOf(String url) {
+ImageSource imageSourceOf(String url, {String backend = 'dsh'}) {
   var target = url.trim();
   if (target.startsWith('<') && target.endsWith('>')) {
     target = target.substring(1, target.length - 1).trim();
@@ -91,8 +91,9 @@ ImageSource imageSourceOf(String url) {
     return WebImageSource(target);
   }
   if (lower.startsWith('data:')) return DataImageSource(target);
-  // Windows drive paths included: the same rules as links and artifact cards.
-  final path = resolveWorkspaceLink(url);
+  // External agents emit `sandbox:/absolute/path`; keep that host-local
+  // convention behind the external backend scope.
+  final path = backend == 'dsh' ? resolveWorkspaceLink(url) : resolveAgentFileLink(url);
   return path == null ? const UnsupportedImageSource() : WorkspaceImageSource(path);
 }
 
@@ -129,9 +130,17 @@ String imageDisplayName(String url) {
 /// outside the chat list (a previewed `.md` file; tests). Without one, the
 /// conversation open in the chat ([currentSessionProvider]) is used.
 class MarkdownImageScope extends InheritedWidget {
-  const MarkdownImageScope({super.key, required this.sessionId, this.baseDir, this.turn, required super.child});
+  const MarkdownImageScope({
+    super.key,
+    required this.sessionId,
+    this.backend = 'dsh',
+    this.baseDir,
+    this.turn,
+    required super.child,
+  });
 
   final String sessionId;
+  final String backend;
 
   /// Where relative paths start; null: the session's working directory.
   final String? baseDir;
@@ -144,7 +153,10 @@ class MarkdownImageScope extends InheritedWidget {
 
   @override
   bool updateShouldNotify(MarkdownImageScope oldWidget) =>
-      sessionId != oldWidget.sessionId || baseDir != oldWidget.baseDir || turn != oldWidget.turn;
+      sessionId != oldWidget.sessionId ||
+      backend != oldWidget.backend ||
+      baseDir != oldWidget.baseDir ||
+      turn != oldWidget.turn;
 }
 
 /// A single rendered Markdown body, never the entire chat or another reply.
@@ -472,6 +484,7 @@ class _MarkdownImageState extends ConsumerState<MarkdownImage> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _source = imageSourceOf(widget.url, backend: MarkdownImageScope.maybeOf(context)?.backend ?? 'dsh');
     _resolve();
   }
 
@@ -479,7 +492,7 @@ class _MarkdownImageState extends ConsumerState<MarkdownImage> {
   void didUpdateWidget(MarkdownImage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.url != widget.url) {
-      _source = imageSourceOf(widget.url);
+      _source = imageSourceOf(widget.url, backend: MarkdownImageScope.maybeOf(context)?.backend ?? 'dsh');
       _resolve();
     }
   }
@@ -620,6 +633,7 @@ class _MarkdownImageState extends ConsumerState<MarkdownImage> {
           context,
           ArtifactPreviewPage(
             sessionId: sessionId,
+            backend: MarkdownImageScope.maybeOf(context)?.backend ?? 'dsh',
             artifact: Artifact(
               path: path,
               origin: ArtifactOrigin.linked,

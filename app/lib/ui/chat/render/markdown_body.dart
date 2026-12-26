@@ -313,27 +313,29 @@ class MarkdownBody extends StatefulWidget {
       if (site != null) unawaited(openConfirmedLink(context, site));
       return;
     }
-    final path = workspaceLinkPath(url, baseDir: scope.baseDir);
+    final path = scope.backend == 'dsh'
+        ? workspaceLinkPath(url, baseDir: scope.baseDir)
+        : resolveAgentFileLink(url, baseDir: scope.baseDir);
     if (path == null) return;
     if (site != null) {
-      unawaited(_openFileOrSite(context, scope.sessionId, path, site));
+      unawaited(_openFileOrSite(context, scope, path, site));
       return;
     }
-    _preview(context, scope.sessionId, path);
+    _preview(context, scope, path);
   }
 
-  static void _preview(BuildContext context, String sessionId, String path) {
+  static void _preview(BuildContext context, MarkdownImageScope scope, String path) {
     unawaited(
       openPreview(
         context,
         ArtifactPreviewPage(
-          sessionId: sessionId,
+          sessionId: scope.sessionId,
+          backend: scope.backend,
           artifact: Artifact(
             path: path,
             origin: ArtifactOrigin.linked,
-            turn: MarkdownImageScope.maybeOf(context)?.turn ?? 0,
-            snapshotImage:
-                MarkdownImageScope.maybeOf(context)?.turn != null && artifactKindOf(path) == ArtifactKind.image,
+            turn: scope.turn ?? 0,
+            snapshotImage: scope.turn != null && artifactKindOf(path) == ArtifactKind.image,
           ),
         ),
       ),
@@ -342,10 +344,10 @@ class MarkdownBody extends StatefulWidget {
 
   /// The workspace file at [path] when there is one (a folder by that name
   /// too: its preview says so); otherwise [site], after the browser prompt.
-  static Future<void> _openFileOrSite(BuildContext context, String sessionId, String path, Uri site) async {
+  static Future<void> _openFileOrSite(BuildContext context, MarkdownImageScope scope, String path, Uri site) async {
     WorkspaceSource? source;
     try {
-      source = ProviderScope.containerOf(context, listen: false).read(workspaceSourceProvider(sessionId));
+      source = ProviderScope.containerOf(context, listen: false).read(workspaceSourceProvider(scope.sessionId));
     } catch (_) {
       // No provider scope above this text: nothing to look the file up in.
     }
@@ -360,9 +362,9 @@ class MarkdownBody extends StatefulWidget {
         // Offline or the Host failed: the site is what the link most likely meant.
       }
     }
-    if (!context.mounted) return;
+    if (!context.mounted || MarkdownImageScope.maybeOf(context)?.sessionId != scope.sessionId) return;
     if (file) {
-      _preview(context, sessionId, path);
+      _preview(context, scope, path);
     } else {
       await openConfirmedLink(context, site);
     }

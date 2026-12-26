@@ -115,6 +115,59 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('external agent file links open the matching preview scope', (tester) async {
+    final observer = _Routes();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildLightTheme(),
+        navigatorObservers: [observer],
+        home: Scaffold(
+          body: const MarkdownImageScope(
+            sessionId: 'ext:codex:s1',
+            backend: 'codex',
+            baseDir: '/root/work',
+            child: MarkdownBody(text: '[file](sandbox:/root/work/chart.png)', selectable: false),
+          ),
+        ),
+      ),
+    );
+    final firstRouteCount = observer.pushed.length;
+    await tester.tap(find.text('file'));
+    await tester.pump();
+    expect(observer.pushed.length, firstRouteCount + 1);
+    final sandboxPage = (observer.pushed.last as MaterialPageRoute<void>).builder(
+      tester.element(find.byType(MarkdownBody)),
+    ) as ArtifactPreviewPage;
+    expect(sandboxPage.sessionId, 'ext:codex:s1');
+    expect(sandboxPage.backend, 'codex');
+    expect(sandboxPage.artifact.path, '/root/work/chart.png');
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildLightTheme(),
+        navigatorObservers: [observer],
+        home: Scaffold(
+          body: const MarkdownImageScope(
+            sessionId: 'ext:codex:s1',
+            backend: 'codex',
+            baseDir: '/root/work',
+            child: MarkdownBody(text: '[file](chart.png:12:3)', selectable: false),
+          ),
+        ),
+      ),
+    );
+    final secondRouteCount = observer.pushed.length;
+    await tester.tap(find.text('file'));
+    await tester.pump();
+    expect(observer.pushed.length, secondRouteCount + 1);
+    final locationPage = (observer.pushed.last as MaterialPageRoute<void>).builder(
+      tester.element(find.byType(MarkdownBody)),
+    ) as ArtifactPreviewPage;
+    expect(locationPage.sessionId, 'ext:codex:s1');
+    expect(locationPage.backend, 'codex');
+    expect(locationPage.artifact.path, '/root/work/chart.png');
+  });
+
   testWidgets('unscoped Markdown does not borrow another conversation', (tester) async {
     final observer = _Routes();
     await tester.pumpWidget(

@@ -48,6 +48,7 @@ String artifactErrorText(Object error) {
     _ => '',
   };
   return switch (code) {
+    'gateway/lookup-not-found' => appL10n.botsChatNotFound,
     'missing' || 'workspace-file/not-found' => appL10n.stateFileMissing,
     'no_app' => appL10n.stateFileNoApp,
     'permission' => appL10n.stateStoragePermission,

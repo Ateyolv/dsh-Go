@@ -45,7 +45,7 @@ async function fixture(t) {
   // This grant admits the synthetic guest at the generic Gateway. The agent
   // service must still require the real invocation peer to be an owner.
   ctx.get('remoteAccess').registerPolicy('synthetic-guest', { bindings: () => [{
-    resource: { kind: 'global' }, role: { name: 'agent-fixture', resource: 'global', actions: ['agentBackends/call', 'agentBackends/watch', 'agentBackends/image'] },
+    resource: { kind: 'global' }, role: { name: 'agent-fixture', resource: 'global', actions: ['agentBackends/call', 'agentBackends/watch', 'agentBackends/image', 'workspaceFiles/stat', 'workspaceFiles/read', 'workspaceFiles/readBytes', 'workspaceFiles/search'] },
   }] });
   const { Peer } = await load('dsh-client-connection');
   const owner = new Peer(ctx, { principal: { kind: 'owner' } });
@@ -68,7 +68,7 @@ async function fixture(t) {
     clients.set(peer, client);
     return client;
   }
-  return { ctx, registry, hub, owner, guest, frames,
+  return { ctx, registry, hub, owner, guest, frames, home, load, gateway,
     call(request, peer = owner) {
       return clientFor(peer).get('connection').rpc.call('/api', 'agentBackends/call', { args: { request } }, new AbortController().signal);
     },
@@ -80,6 +80,42 @@ async function fixture(t) {
     },
   };
 }
+
+integration('workspaceFiles reads only a matching external session through the existing Gateway', async t => {
+  const { ctx, registry, hub, owner, guest, home, load, gateway } = await fixture(t);
+  const { LocalFileSystem } = await load('dsh-fs-local');
+  const { WorkspaceFiles } = await load('dsh-api-workspace-files');
+  const { TYPERT } = await import(pathToFileURL(join(prefix, 'node_modules/@deepseek-ai/dsh-api-workspace-files/lib/typert.host.js')));
+  ctx.provide('sessions', new Map([['dsh', { cwd: home }]]));
+  ctx.provide('sandboxPolicy', { resolve: ({ session }) => ({ workspaceRoot: session.cwd }) });
+  await ctx.plugin(LocalFileSystem, { cwd: home });
+  await ctx.plugin(WorkspaceFiles, {});
+  registry.register(TYPERT);
+  await writeFile(join(home, 'sample.txt'), 'sample\n');
+  const id = 'ext:codex:sample';
+  const live = [{ backendId: 'codex', sessionId: 'sample', cwd: home, status: 'idle' }];
+  hub.liveSessions = () => live;
+  const call = (method, extra = {}, peer = owner) => gateway.invoke({
+    namespace: 'workspaceFiles', method, peer, signal: new AbortController().signal,
+    args: { workspaceFileScopeId: id, ...(method === 'search' ? {} : { path: 'sample.txt' }), ...extra },
+  });
+  assert.equal((await call('stat')).bytes, 7);
+  assert.equal((await call('read', { range: { offset: 1, limit: 1 } })).text, 'sample');
+  const part = await call('readBytes', { options: { range: { offset: 1, length: 3 } } });
+  assert.equal(Buffer.from(part.data).toString(), 'amp');
+  // Every workspace operation, including search, is owner-only for external sessions.
+  await assert.rejects(call('search', {
+    request: { query: 'sample', excludedPaths: [], includeHidden: false, respectGitignore: true },
+  }, guest), { code: 'remote-access/denied' });
+  // A generic WorkspaceFiles grant cannot expose an external Agent workspace.
+  await assert.rejects(call('stat', {}, guest), { code: 'remote-access/denied' });
+  live[0].status = 'disposed';
+  await assert.rejects(call('stat'), { code: 'gateway/lookup-not-found' });
+  live[0].status = 'idle';
+  live.length = 0;
+  await assert.rejects(call('stat'), { code: 'gateway/lookup-not-found' });
+  assert.equal((await call('stat', { workspaceFileScopeId: 'dsh' })).bytes, 7);
+});
 
 integration('actual Registry/Cordis/Connection routes an owner through src-json and keeps the guest out', async t => {
   const f = await fixture(t);

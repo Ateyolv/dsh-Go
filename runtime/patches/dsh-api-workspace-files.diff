@@ -1,5 +1,6 @@
 # Discard unrelated observations after the target resolves; upstream queues them for every file watch (workspace-observation-queue.test.mjs).
 # Preserve the first watcher failure across pending metadata reads; upstream can lose it or replace cancellation (workspace-watch-error.test.mjs).
+# The DSH store has no external Agent sessions. Resolve their roots on the live bridge only (bridge-agent-remote-engine.test.mjs).
 --- a/node_modules/@deepseek-ai/dsh-api-workspace-files/lib/index.js
 +++ b/node_modules/@deepseek-ai/dsh-api-workspace-files/lib/index.js
 @@ -61,6 +61,7 @@
@@ -45,3 +46,46 @@
  		this.error = error;
  		this.controller.abort();
  	}
+@@ -571,2 +571,6 @@
+-*/
+-async function workspaceFileScopeOf(ctx, sessionId, signal) {
++*/
++async function workspaceFileScopeOf(ctx, sessionId, signal) {
++	if (sessionId.startsWith("ext:")) {
++		const workspaceRoot = ctx.get("dshGoAgents")?.workspaceRoot?.(sessionId);
++		return workspaceRoot === void 0 ? void 0 : { sessionId, workspaceRoot };
++	}
+@@ -920,2 +924,3 @@
+-		async search(workspaceFileScope, request, signal) {
+-			const query = request.query.trim();
++		async search(workspaceFileScope, request, signal) {
++			this.assertWorkspaceAccess(workspaceFileScope);
++			const query = request.query.trim();
+@@ -953,2 +958,3 @@
+-		changes(workspaceFileScope, path, signal) {
+-			return this.feed.follow(workspaceFileScope.workspaceRoot, path, signal);
++		changes(workspaceFileScope, path, signal) {
++			this.assertWorkspaceAccess(workspaceFileScope);
++			return this.feed.follow(workspaceFileScope.workspaceRoot, path, signal);
+@@ -987,7 +993,14 @@
+-		}
+-		/**
+-		* Inspect the requested path itself before resolution follows its final
+-		* component. `list` applies the workspace check separately.
+-		*/
+-		async inspect(workspaceFileScope, path, signal) {
+-			if (path.length === 0) throw new RemoteError("gateway/bad-request", "path is required", {});
++		}
++		assertWorkspaceAccess(workspaceFileScope) {
++			const principal = this.ctx.invocation?.peer?.principal;
++			if (workspaceFileScope.sessionId.startsWith("ext:") && principal?.kind !== "owner") {
++				throw new RemoteError("remote-access/denied", "external Agent workspaces are owner-only", {});
++			}
++		}
++		/**
++		* Inspect the requested path itself before resolution follows its final
++		* component. `list` applies the workspace check separately.
++		*/
++		async inspect(workspaceFileScope, path, signal) {
++			this.assertWorkspaceAccess(workspaceFileScope);
++			if (path.length === 0) throw new RemoteError("gateway/bad-request", "path is required", {});

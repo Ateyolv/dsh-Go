@@ -116,6 +116,14 @@ void main() {
     }
   });
 
+  test('external agent images resolve sandbox and source-location links', () {
+    expect((imageSourceOf('sandbox:/root/work/chart.png', backend: 'codex') as WorkspaceImageSource).path,
+        '/root/work/chart.png');
+    expect((imageSourceOf('chart.png:12:3', backend: 'codex') as WorkspaceImageSource).path, 'chart.png');
+    expect(imageSourceOf('sandbox:relative/chart.png', backend: 'codex'), isA<UnsupportedImageSource>());
+    expect(imageSourceOf('sandbox:/root/work/chart.png'), isA<UnsupportedImageSource>());
+  });
+
   test('web, data and Windows images keep their existing source channels', () {
     expect(
       (imageSourceOf('https://example.com/chart.png?size=2') as WebImageSource).url,
@@ -143,6 +151,27 @@ void main() {
     );
     await tester.pump();
     expect(reader.calls, [('s1', '/root/chart%20v1.png')]);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('external agent sandbox image reaches its session reader', (tester) async {
+    final reader = _ImageReader();
+    await tester.pumpWidget(
+      testApp(
+        const MarkdownImageScope(
+          sessionId: 'ext:codex:s1',
+          backend: 'codex',
+          baseDir: '/root/work',
+          child: Material(child: MarkdownBody(text: '![chart](sandbox:/root/work/chart.png)')),
+        ),
+        overrides: [
+          activeConnectionProvider.overrideWithValue(const AsyncData(null)),
+          workspaceImageReaderProvider.overrideWithValue(CachedImageReader(reader)),
+        ],
+      ),
+    );
+    await tester.pump();
+    expect(reader.calls, [('ext:codex:s1', '/root/work/chart.png')]);
     expect(tester.takeException(), isNull);
   });
 

@@ -292,6 +292,7 @@ class ArtifactPreviewPage extends ConsumerStatefulWidget {
   const ArtifactPreviewPage({
     super.key,
     required this.sessionId,
+    this.backend = 'dsh',
     required this.artifact,
     this.gallery,
     this.initial = 0,
@@ -300,6 +301,7 @@ class ArtifactPreviewPage extends ConsumerStatefulWidget {
        assert(gallery == null ? initial == 0 : initial < gallery.length);
 
   final String sessionId;
+  final String backend;
   final Artifact artifact;
 
   /// Bitmap workspace files only. File actions and the watch follow the current page.
@@ -455,7 +457,7 @@ class _ArtifactPreviewPageState extends ConsumerState<ArtifactPreviewPage> {
           sessionId: widget.sessionId,
           path: artifact.path,
           artifactId: nativeArtifactId(artifact),
-          backend: 'dsh',
+          backend: widget.backend,
         ),
         pathForFilter: artifact.path,
         hostContext: context,
@@ -562,6 +564,7 @@ class _ArtifactPreviewPageState extends ConsumerState<ArtifactPreviewPage> {
     if (mode == PreviewMode.text || mode == PreviewMode.markdown || rendered && _source) {
       return _TextPreview(
         sessionId: widget.sessionId,
+        backend: widget.backend,
         artifact: _artifact,
         markdown: mode == PreviewMode.markdown,
         revision: _revision,
@@ -870,6 +873,7 @@ class _FramePage extends StatelessWidget {
 class _TextPreview extends ConsumerStatefulWidget {
   const _TextPreview({
     required this.sessionId,
+    required this.backend,
     required this.artifact,
     required this.markdown,
     required this.revision,
@@ -880,6 +884,7 @@ class _TextPreview extends ConsumerStatefulWidget {
   });
 
   final String sessionId;
+  final String backend;
   final Artifact artifact;
   final bool markdown;
   final int revision;
@@ -1037,7 +1042,7 @@ class _TextPreviewState extends ConsumerState<_TextPreview> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (widget.markdown)
-              _MarkdownDocument(sessionId: widget.sessionId, path: artifact.path, text: _text)
+              _MarkdownDocument(sessionId: widget.sessionId, backend: widget.backend, path: artifact.path, text: _text)
             else
               CodeBlock(code: _text, language: languageForPath(artifact.path), showLineNumbers: true),
             if (_more)
@@ -1144,9 +1149,10 @@ class _MoreElsewhere extends StatelessWidget {
 }
 
 class _MarkdownDocument extends StatelessWidget {
-  const _MarkdownDocument({required this.sessionId, required this.path, required this.text});
+  const _MarkdownDocument({required this.sessionId, required this.backend, required this.path, required this.text});
 
   final String sessionId;
+  final String backend;
   final String path;
   final String text;
 
@@ -1199,6 +1205,7 @@ class _MarkdownDocument extends StatelessWidget {
         // 文档里的相对图片路径从它自己的目录算起。
         MarkdownImageScope(
           sessionId: sessionId,
+          backend: backend,
           baseDir: _folderOf(path),
           child: MarkdownBody(text: front.body),
         ),

@@ -277,6 +277,19 @@ final _linkTarget = RegExp(r'\]\(\s*(?:<([^>\n]+)>|([^)\s]+))');
 final _scheme = RegExp(r'^[A-Za-z][A-Za-z0-9+.-]*:');
 final _drive = RegExp(r'^[A-Za-z]:[\\/]');
 
+/// External agents also use sandbox:/absolute/path and file.ext:line[:column].
+/// Interpret only explicit links. Encoded colons belong to the filename.
+String? resolveAgentFileLink(String url, {String? baseDir}) {
+  var target = url.trim();
+  if (target.toLowerCase().startsWith('sandbox:')) {
+    target = target.substring('sandbox:'.length);
+    if (!target.startsWith('/') || target.startsWith('//')) return null;
+  }
+  final location = RegExp(r'(\.[\w+-]+):[1-9]\d*(?::[1-9]\d*)?(?=[?#]|$)');
+  target = target.replaceFirstMapped(location, (match) => match[1]!);
+  return resolveWorkspaceLink(target, baseDir: baseDir);
+}
+
 /// A local Markdown destination, shared by artifact cards and inline links.
 /// Decode the URI path once; query strings and fragments are not filenames.
 String? resolveWorkspaceLink(String url, {String? baseDir}) {
