@@ -69,7 +69,7 @@ jobs:
       - name: Build the hosted Release APK without companion pack
         env:
           VERSION_NAME: ${{ inputs.version || '2.3.4' }}
-        run: tooling/build-apk.sh --release --no-companion --no-star --build-name "$VERSION_NAME"
+        run: tooling/build-apk.sh --release --no-companion --no-star --build-name "$VERSION_NAME" -- --verbose
 
       - name: Rename APK and calculate checksum
         id: assets
