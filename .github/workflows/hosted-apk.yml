@@ -26,7 +26,7 @@ env:
 
 jobs:
   apk:
-    name: Build hosted arm64 debug APK
+    name: Build hosted arm64 release APK
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -54,10 +54,10 @@ jobs:
       - name: Build the patched arm64 runtime
         run: bash runtime/build-runtime.sh arm64-v8a
 
-      - name: Build the hosted APK without companion pack
+      - name: Build the hosted Release APK without companion pack
         env:
           VERSION_NAME: ${{ inputs.version || '2.3.4' }}
-        run: tooling/build-apk.sh --debug --no-companion --no-star --build-name "$VERSION_NAME"
+        run: tooling/build-apk.sh --release --no-companion --no-star --build-name "$VERSION_NAME"
 
       - name: Rename APK and calculate checksum
         id: assets
@@ -66,8 +66,8 @@ jobs:
         run: |
           set -euo pipefail
           out=app/build/app/outputs/flutter-apk
-          apk="$out/app-arm64-debug.apk"
-          name="dsh-go-$VERSION_NAME-hosted-arm64-debug.apk"
+          apk="$out/app-arm64-release.apk"
+          name="dsh-go-$VERSION_NAME-hosted-arm64.apk"
           mv "$apk" "$out/$name"
           (cd "$out" && sha256sum "$name" > SHA256SUMS)
           cat "$out/SHA256SUMS"
@@ -76,7 +76,7 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: dsh-go-${{ inputs.version || '2.3.4' }}-hosted-apk
+          name: dsh-go-${{ inputs.version || '2.3.4' }}-hosted-release-apk
           path: |
             ${{ steps.assets.outputs.out }}/dsh-go-*.apk
             ${{ steps.assets.outputs.out }}/SHA256SUMS
